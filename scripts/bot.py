@@ -3,6 +3,7 @@
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -76,8 +77,9 @@ def main() -> int:
         if not (yt_left or tt_left):
             return
         try:
-            if row["kind"] == "recap":  # YouTube only; Publish uses the same pub:yt button
-                tg.send_message("Recap %s: not published. Retry?" % draft_id, recap_keyboard(draft_id))
+            if row["kind"] in ("recap", "lab"):  # YouTube only; Publish uses the same pub:yt button
+                label = "Lab walkthrough" if row["kind"] == "lab" else "Recap"
+                tg.send_message("%s %s: not published. Retry?" % (label, draft_id), recap_keyboard(draft_id))
                 return
             tg.send_message(
                 "Draft %s: retry remaining targets?" % draft_id,
@@ -111,9 +113,9 @@ def main() -> int:
                 conn.close()
             yt_left = cfg.get("youtube.enabled", True) and not row["youtube_id"]
             tt_left = cfg.get("tiktok.enabled", True) and not row["tiktok_publish_id"]
-            if row["kind"] == "recap":  # recaps are YouTube only
+            if row["kind"] in ("recap", "lab"):  # recaps and lab videos are YouTube only
                 tt_left = False
-            kb = (recap_keyboard(draft_id) if row["kind"] == "recap" else
+            kb = (recap_keyboard(draft_id) if row["kind"] in ("recap", "lab") else
                   keyboard(draft_id, yt_enabled=yt_left, tt_enabled=tt_left,
                            manual_fallback=not (yt_left or tt_left)))
             try:
@@ -211,6 +213,47 @@ def main() -> int:
         reply("Got it, rendering draft %s..." % row["id"])
         pipeline.attach_voice(cfg, row["id"], ogg)
 
+    def handle_lab(text):
+        from cybershorts import lab, lab_ideas, lab_source
+
+        words = [w.lower() for w in text.split()[1:]]
+        sub = words[0] if words else "status"
+        if sub == "status":
+            reply(esc(lab.status_text(cfg)))
+            return
+        if sub in ("check", "redo") and not lab_source.configured(cfg):
+            reply("Lab walkthroughs are not configured (NEXTCLOUD_URL, NEXTCLOUD_USER, "
+                  "NEXTCLOUD_APP_PASSWORD, lab.enabled).")
+            return
+        if sub == "check":
+            try:
+                lab_source.request_check(cfg)
+            except OSError as e:
+                reply("Could not request a check: %s" % esc(str(e)[:200]))
+                return
+            reply("Checking the Nextcloud share now; a ready recording starts processing.")
+        elif sub == "redo":
+            ref = words[1] if len(words) > 1 else "last"
+            msg = lab.redo(cfg, ref)
+            reply(esc(msg))
+            if msg.startswith("Requeued"):
+                try:
+                    lab_source.request_check(cfg)
+                except OSError as e:
+                    reply("Could not request a check: %s" % esc(str(e)[:200]))
+        elif sub == "ideas":
+            def _ideas():
+                try:
+                    lab_ideas.run(cfg, force=True)
+                except Exception as e:  # noqa: BLE001
+                    log.exception("lab ideas failed")
+                    reply("Lab ideas failed: %s" % esc(pipeline._short_error(cfg, e, 200)))
+
+            reply("Making lab video ideas from this week's Shorts...")
+            threading.Thread(target=_ideas, name="lab-ideas", daemon=True).start()
+        else:
+            reply("Usage: /lab [status|ideas|check|redo [id]]")
+
     def handle_message(msg):
         text = (msg.get("text") or "").strip()
         cmd = text.split()[0].split("@")[0].lower() if text.startswith("/") else ""
@@ -250,11 +293,14 @@ def main() -> int:
                 subprocess.Popen(argv, cwd=str(cfg.app_dir), start_new_session=True)
             except OSError as e:
                 reply("Could not start the recap: %s" % esc(str(e)[:200]))
+        elif cmd == "/lab":
+            handle_lab(text)
         elif cmd == "/status":
             handle_status()
             offer_stuck()
         elif cmd == "/start":
-            reply("Cyber Shorts bot ready. Commands: /draft, /recap [force] [week N], /status.")
+            reply("Cyber Shorts bot ready. Commands: /draft, /recap [force] [week N], "
+                  "/lab [status|ideas|check|redo [id]], /status.")
         elif msg.get("voice") or msg.get("audio"):
             handle_voice(msg)
 

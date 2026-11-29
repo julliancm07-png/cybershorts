@@ -235,13 +235,13 @@ def _run(cfg, telegram: bool) -> dict | None:
             d = _describe(r)
             d.update(id=r["youtube_id"], views=st["views"], likes=st["likes"], comments=st["comments"],
                      pct=a.get("avg_view_pct"), subs=a.get("subs_gained"))
-            d["recap"] = (r.get("kind") or "regular") == "recap"
+            d["recap"] = (r.get("kind") or "regular") in db.NON_NEWS_KINDS
             vids.append(d)
     finally:
         conn.close()
 
     learned = False
-    shorts = [v for v in vids if not v.get("recap")]  # long-form recaps must not skew Shorts learnings
+    shorts = [v for v in vids if not v.get("recap")]  # recaps and lab videos must not skew Shorts learnings
     if len(shorts) >= int(cfg.get("analytics.min_videos", 6)):
         ranked = sorted(shorts, key=lambda v: (v["views"], v.get("pct") or 0), reverse=True)
         n = max(1, min(int(cfg.get("analytics.top_n", 5)), len(ranked) // 2))

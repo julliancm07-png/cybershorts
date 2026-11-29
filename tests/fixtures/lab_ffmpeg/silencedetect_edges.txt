@@ -1,0 +1,26 @@
+Input #0, lavfi, from 'anullsrc=r=44100:cl=mono:d=2':
+  Duration: N/A, start: 0.000000, bitrate: 352 kb/s
+  Stream #0:0: Audio: pcm_u8, 44100 Hz, mono, u8, 352 kb/s
+[aist#1:0/pcm_s16le @ 0x55a359a43d00] Guessed Channel Layout: mono
+Input #1, wav, from 'lead.wav':
+  Metadata:
+    encoder         : Lavf60.16.100
+  Duration: 00:00:05.00, bitrate: 705 kb/s
+  Stream #1:0: Audio: pcm_s16le ([1][0][0][0] / 0x0001), 44100 Hz, 1 channels, s16, 705 kb/s
+Stream mapping:
+  Stream #0:0 (pcm_u8) -> concat
+  Stream #1:0 (pcm_s16le) -> concat
+  silencedetect:default -> Stream #0:0 (pcm_s16le)
+Press [q] to stop, [?] for help
+Output #0, null, to 'pipe:':
+  Metadata:
+    encoder         : Lavf60.16.100
+  Stream #0:0: Audio: pcm_s16le, 44100 Hz, mono, s16, 705 kb/s
+    Metadata:
+      encoder         : Lavc60.31.102 pcm_s16le
+[silencedetect @ 0x55a359a841c0] silence_start: 0
+[silencedetect @ 0x55a359a841c0] silence_end: 2.00007 | silence_duration: 2.00007
+[silencedetect @ 0x55a359a841c0] silence_start: 3.99998
+[out#0/null @ 0x55a359a81b00] video:0kB audio:603kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown
+size=N/A time=00:00:06.96 bitrate=N/A speed= 979x    
+[silencedetect @ 0x55a359a841c0] silence_end: 7 | silence_duration: 3.00002

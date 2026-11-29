@@ -7,7 +7,7 @@ OnSuccess=cybershorts-alert@ok:%N.service
 
 [Service]
 Type=oneshot
-TimeoutStartSec=45min
+TimeoutStartSec=100min
 User=cybershorts
 Group=cybershorts
 WorkingDirectory=/opt/cybershorts

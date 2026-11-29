@@ -31,6 +31,16 @@ CREATE TABLE IF NOT EXISTS relevance(
 );
 """
 
+# lab_files table (Nextcloud lab recordings). Run by migrate(); idempotent.
+LAB_FILES_DDL = """
+CREATE TABLE IF NOT EXISTS lab_files(
+  id INTEGER PRIMARY KEY, path TEXT UNIQUE NOT NULL, fileid TEXT, etag TEXT, size INTEGER, mtime TEXT,
+  stable_polls INTEGER DEFAULT 0, changed_at TEXT, status TEXT DEFAULT 'seen', draft_id INTEGER,
+  processed_etag TEXT, changed_notified INTEGER DEFAULT 0, attempts INTEGER DEFAULT 0, error TEXT,
+  first_seen TEXT, last_seen TEXT, updated_at TEXT, processed_at TEXT);
+CREATE INDEX IF NOT EXISTS idx_lab_files_status ON lab_files(status, first_seen);
+"""
+
 # Columns added to `drafts` in v3. migrate() adds whichever are missing, so it is safe to run repeatedly
 # and on databases created with the v2 schema (existing rows get the default).
 V3_DRAFT_COLUMNS = {
@@ -45,11 +55,27 @@ GROWTH_DRAFT_COLUMNS = {
     "consumer_score": "INTEGER",
 }
 
+# Columns added to `drafts` for lab walkthroughs (caption track id on YouTube).
+LAB_DRAFT_COLUMNS = {
+    "yt_caption_id": "TEXT",
+}
+
 DRAFT_FIELDS = {
     "story_url", "status", "data_json", "audio_path", "video_path", "tg_message_id",
     "youtube_id", "tiktok_publish_id", "error", "kind", "series", "yt_comment_id",
-    "episode", "consumer_score",
+    "episode", "consumer_score", "yt_caption_id",
 }
+
+# Draft kinds that are not regular news Shorts: weekly recaps, lab walkthroughs and lab Shorts.
+NON_NEWS_KINDS = ("recap", "lab", "lab_short")
+
+
+def news_kind_sql(alias: str = "") -> str:
+    """SQL condition: the draft is a regular news Short (kind not in NON_NEWS_KINDS).
+    alias is the table alias prefix without the dot, e.g. "d" for d.kind."""
+    prefix = f"{alias}." if alias else ""
+    kinds = ",".join(f"'{k}'" for k in NON_NEWS_KINDS)
+    return f"COALESCE({prefix}kind,'regular') NOT IN ({kinds})"
 
 
 def _now() -> str:
@@ -63,9 +89,9 @@ def connect(cfg: Config) -> sqlite3.Connection:
 
 
 def migrate(conn: sqlite3.Connection) -> None:
-    """Add v3 columns to `drafts` that are missing. Idempotent."""
+    """Add v3, growth and lab columns to `drafts` that are missing, and create lab_files. Idempotent."""
     have = {r[1] for r in conn.execute("PRAGMA table_info(drafts)").fetchall()}
-    for name, ddl in {**V3_DRAFT_COLUMNS, **GROWTH_DRAFT_COLUMNS}.items():
+    for name, ddl in {**V3_DRAFT_COLUMNS, **GROWTH_DRAFT_COLUMNS, **LAB_DRAFT_COLUMNS}.items():
         if name in have:
             continue
         try:
@@ -75,6 +101,16 @@ def migrate(conn: sqlite3.Connection) -> None:
             if "duplicate column name" not in str(e):
                 raise
     conn.execute("CREATE INDEX IF NOT EXISTS idx_drafts_series ON drafts(series, id)")
+    for stmt in LAB_FILES_DDL.split(";"):
+        if stmt.strip():
+            conn.execute(stmt)
+    have_lab = {r[1] for r in conn.execute("PRAGMA table_info(lab_files)").fetchall()}
+    if "processed_at" not in have_lab:  # older databases
+        try:
+            conn.execute("ALTER TABLE lab_files ADD COLUMN processed_at TEXT")
+        except sqlite3.OperationalError as e:
+            if "duplicate column name" not in str(e):
+                raise
     conn.commit()
 
 
@@ -270,7 +306,7 @@ def _live_where(series: str | None, exclude_breaking: bool, stale_hours) -> tupl
     Live = same series, not a recap, not rejected, not failed (a failed draft that already rendered
     a video keeps its number so a retry or re-render cannot reuse it), optionally not a breaking
     draft, and not stale (rendered/awaiting_voice, never uploaded, untouched for `stale_hours`)."""
-    sql = (" series IS ? AND COALESCE(kind,'regular') != 'recap' AND status != 'rejected'"
+    sql = (f" series IS ? AND {news_kind_sql()} AND status != 'rejected'"
            " AND (status != 'failed' OR COALESCE(video_path,'') != '')")
     args: list = [series]
     if exclude_breaking:
@@ -382,7 +418,7 @@ def recap_candidates(conn: sqlite3.Connection, since_iso: str) -> list[sqlite3.R
     return conn.execute(
         "SELECT d.*, s.summary AS story_summary, s.title AS story_title, s.source AS story_source"
         " FROM drafts d LEFT JOIN stories s ON s.url = d.story_url"
-        " WHERE COALESCE(d.kind,'regular') != 'recap' AND d.youtube_id IS NOT NULL"
+        f" WHERE {news_kind_sql('d')} AND d.youtube_id IS NOT NULL"
         " AND d.status IN ('published','partial') AND d.updated_at >= ?"
         " ORDER BY d.updated_at DESC",
         (since_iso,),
@@ -417,3 +453,63 @@ def views_for(conn: sqlite3.Connection, ids: Iterable[str]) -> dict[str, int]:
         ).fetchall():
             out[r["youtube_id"]] = int(r["views"] or 0)
     return out
+
+
+# --- lab files (Nextcloud lab recordings) ------------------------------------
+
+# Columns a lab_files row may be inserted or updated with. id is the key; updated_at is set here.
+LAB_FILE_FIELDS = {
+    "path", "fileid", "etag", "size", "mtime", "stable_polls", "changed_at", "status", "draft_id",
+    "processed_etag", "changed_notified", "attempts", "error", "first_seen", "last_seen", "processed_at",
+}
+
+
+def lab_file_get(conn: sqlite3.Connection, file_id: int) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM lab_files WHERE id=?", (file_id,)).fetchone()
+
+
+def lab_file_by_path(conn: sqlite3.Connection, path: str) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM lab_files WHERE path=?", (path,)).fetchone()
+
+
+def lab_files(conn: sqlite3.Connection, statuses: Iterable[str] | None = None) -> list[sqlite3.Row]:
+    """Lab files oldest first, optionally only those with one of the given statuses."""
+    if statuses is None:
+        return conn.execute("SELECT * FROM lab_files ORDER BY first_seen, id").fetchall()
+    wanted = list(statuses)
+    if not wanted:
+        return []
+    marks = ",".join("?" * len(wanted))
+    return conn.execute(
+        f"SELECT * FROM lab_files WHERE status IN ({marks}) ORDER BY first_seen, id", wanted
+    ).fetchall()
+
+
+def lab_file_insert(conn: sqlite3.Connection, **fields: Any) -> int:
+    """Insert a lab_files row. Fields must be LAB_FILE_FIELDS plus the required path."""
+    if "path" not in fields:
+        raise ValueError("lab_file_insert requires path")
+    bad = set(fields) - LAB_FILE_FIELDS
+    if bad:
+        raise ValueError(f"Unknown lab file fields: {sorted(bad)}")
+    cols = list(fields) + ["updated_at"]
+    vals = list(fields.values()) + [_now()]
+    cur = conn.execute(
+        f"INSERT INTO lab_files({','.join(cols)}) VALUES({','.join('?' * len(cols))})", vals)
+    conn.commit()
+    return int(cur.lastrowid)
+
+
+def lab_file_update(conn: sqlite3.Connection, file_id: int, **fields: Any) -> None:
+    """Update a lab_files row; only LAB_FILE_FIELDS minus path may change. Sets updated_at."""
+    if not fields:
+        return
+    bad = set(fields) - (LAB_FILE_FIELDS - {"path"})
+    if bad:
+        raise ValueError(f"Unknown lab file fields: {sorted(bad)}")
+    if fields.get("status") in ("done", "rejected", "failed") and "processed_at" not in fields:
+        fields = {**fields, "processed_at": _now()}   # when a file reached a final state (polls never touch it)
+    sets = ", ".join(f"{k}=?" for k in fields)
+    conn.execute(f"UPDATE lab_files SET {sets}, updated_at=? WHERE id=?",
+                 (*fields.values(), _now(), file_id))
+    conn.commit()

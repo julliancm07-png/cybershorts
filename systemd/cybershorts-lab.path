@@ -1,0 +1,9 @@
+[Unit]
+Description=Run the lab job when a manual /lab check or /lab redo request file appears
+
+[Path]
+PathExists=/opt/cybershorts/data/lab.request
+Unit=cybershorts-lab.service
+
+[Install]
+WantedBy=paths.target

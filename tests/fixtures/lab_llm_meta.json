@@ -1,0 +1,90 @@
+{
+ "edited_dur": 300,
+ "intro_s": 3,
+ "total": 315,
+ "name": "2026-11-29_vlan_lab.mkv",
+ "segments": [
+  {
+   "start": 0.0,
+   "end": 18.0,
+   "text": "Today I am segmenting my Proxmox lab with a new VLAN."
+  },
+  {
+   "start": 20.0,
+   "end": 66.0,
+   "text": "First I create VLAN 20 on the switch and tag the Proxmox bridge."
+  },
+  {
+   "start": 70.0,
+   "end": 126.0,
+   "text": "Then I move the Kali VM onto VLAN 20 and check that it gets an address from DHCP."
+  },
+  {
+   "start": 130.0,
+   "end": 196.0,
+   "text": "Now I run nmap from Kali against the Metasploitable VM to confirm the firewall rules."
+  },
+  {
+   "start": 200.0,
+   "end": 256.0,
+   "text": "The scan only sees port 22 and port 80, so the rules work."
+  },
+  {
+   "start": 260.0,
+   "end": 298.0,
+   "text": "Next time I will add logging to the firewall."
+  }
+ ],
+ "llm": {
+  "title": "Segmenting my Proxmox lab with VLAN 20",
+  "summary": "I split my Proxmox lab onto a new VLAN. Then I move the Kali VM there and scan the Metasploitable VM with nmap to check the firewall rules.",
+  "key_steps": [
+   "Create VLAN 20 on the switch",
+   "Tag the Proxmox bridge",
+   "Move the Kali VM onto VLAN 20",
+   "Scan Metasploitable with nmap"
+  ],
+  "tags": [
+   "homelab",
+   "proxmox",
+   "vlan",
+   "kali",
+   "nmap"
+  ],
+  "hashtags": [
+   "homelab",
+   "proxmox",
+   "vlan"
+  ],
+  "thumbnail_text": "VLAN 20 LAB",
+  "first_comment": "Which VLAN layout do you use in your homelab?",
+  "chapters": [
+   {
+    "start_seconds": 0,
+    "title": "Intro"
+   },
+   {
+    "start_seconds": 20,
+    "title": "Create the VLAN"
+   },
+   {
+    "start_seconds": 70,
+    "title": "Move the Kali VM"
+   },
+   {
+    "start_seconds": 130,
+    "title": "Scan the target"
+   },
+   {
+    "start_seconds": 260,
+    "title": "Next steps"
+   }
+  ],
+  "thumbnail_at": 135,
+  "short_span": {
+   "start_seconds": 130,
+   "end_seconds": 175,
+   "hook": "Does my firewall really work?"
+  }
+ }
+}

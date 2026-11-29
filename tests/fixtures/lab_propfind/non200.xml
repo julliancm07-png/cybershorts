@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:s="http://sabredav.org/ns" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns">
+ <d:response>
+  <d:href>/remote.php/dav/files/jules/cybershorts-lab/</d:href>
+  <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype><d:getetag>&quot;5f1c2a&quot;</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+ </d:response>
+ <d:response>
+  <d:href>/remote.php/dav/files/jules/cybershorts-lab/ok.mp4</d:href>
+  <d:propstat>
+   <d:prop><d:getetag>&quot;abc123&quot;</d:getetag><d:getcontentlength>5000</d:getcontentlength><d:getlastmodified>Sat, 28 Nov 2026 15:00:00 GMT</d:getlastmodified><d:resourcetype/></d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+  <d:propstat>
+   <d:prop><oc:fileid/><d:getcontenttype/></d:prop>
+   <d:status>HTTP/1.1 404 Not Found</d:status>
+  </d:propstat>
+ </d:response>
+ <d:response>
+  <d:href>/remote.php/dav/files/jules/cybershorts-lab/broken.mp4</d:href>
+  <d:propstat>
+   <d:prop><d:getetag/><d:getcontentlength/><d:getlastmodified/></d:prop>
+   <d:status>HTTP/1.1 404 Not Found</d:status>
+  </d:propstat>
+ </d:response>
+</d:multistatus>

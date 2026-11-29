@@ -178,6 +178,60 @@ Notes:
 
 Which Shorts a recap uses: the best ones (by views) posted since the last recap you kept, at most 7 days back. A Short that was in a recap you published or are reviewing is never used again; rejecting a recap frees its Shorts. The "Week N" label counts calendar weeks since your first posted Short (drafts you never posted don't count). If it's wrong, tap Reject and send `/recap force week 2` (any number) to remake it with that label.
 
+## Lab walkthroughs
+
+Record a homelab walkthrough, drop it in a synced folder, and the bot turns it into a reviewable YouTube video.
+
+**What it does.** On Friday the bot suggests three lab video ideas, built from this week's published Shorts. You record with OBS into a Nextcloud folder that syncs to the server. Every 15 minutes the bot checks that folder, and once a file has stopped changing for `lab.settle_seconds` (5 minutes) it processes it: audio cleanup, pause trimming (only where the screen is still), branded intro and outro, chapters, title and description written from what you said, captions uploaded as a YouTube caption track (not burned in), a thumbnail, safety flags with a scrub reminder, and a preview in Telegram with Publish and Reject buttons. Lab videos never count in recaps or series numbers.
+
+**Setup.**
+
+1. In Nextcloud, create a user named `shorts-lab`.
+2. Share the folder `cybershorts-lab` with that user, read-only.
+3. Log in as `shorts-lab` (or use an admin session to create it), open Personal settings → Security, and create an app password.
+4. Add these lines to `.env`. The IP is an example; use your Nextcloud address:
+
+   ```
+   NEXTCLOUD_URL=https://192.168.0.234
+   NEXTCLOUD_USER=shorts-lab
+   NEXTCLOUD_APP_PASSWORD=...
+   ```
+
+   If Nextcloud lives under a subpath, include it: `NEXTCLOUD_URL=https://host/nextcloud` works.
+
+5. If the bot reports "untrusted domain", add the IP to `trusted_domains` in Nextcloud's `config.php`.
+6. If Nextcloud uses a self-signed certificate, either set `lab.verify_tls: false` (this works only for private or `.lan` hosts), or export the certificate and set `lab.ca_bundle` to its path.
+7. In OBS, go to Settings → Output and set:
+   - Recording path: the synced `cybershorts-lab` folder
+   - Video: 1080p, 30 fps
+   - Encoder: H.264; quality about CRF/CQP 22
+   - Audio: if you record several tracks (for example mic plus desktop sound), set `lab.audio_track` to the zero-based track number of the mic (0 = the first track)
+   - Recording format: MKV, with "Automatically remux to MP4" on. The bot ignores the leftover MKV, so you don't need to delete it.
+8. Install the Nextcloud desktop client on the machine you record on, so the folder syncs.
+9. Install the units, as root:
+
+```bash
+cd /opt/cybershorts && csgit pull
+cp systemd/cybershorts-lab* systemd/cybershorts-draft.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now cybershorts-lab.timer cybershorts-lab.path cybershorts-lab-ideas.timer
+systemctl restart cybershorts-bot
+cs scripts/doctor.py
+```
+
+**Telegram commands.**
+
+- `/lab status`: what the bot has seen and processed
+- `/lab ideas`: suggest this week's ideas now
+- `/lab check`: look in the folder now
+- `/lab redo [id]`: process a recording again (the last one if no id is given)
+
+**Notes.**
+
+- Processing takes about 15 to 25 minutes for an 8-minute recording. A recording is not started when the scheduled draft or recap job is due within `lab.quiet_before_jobs_minutes` (120); it waits until after that job. A run that is stopped (timeout or shutdown) marks the recording failed; send `/lab redo` to retry.
+- After publishing, set the end screen in YouTube Studio. The last 12 seconds of the video are reserved for it, but the API can't set end screens.
+- Only record your own lab and devices.
+
 ## Alerts and backups
 
 **Failure alerts.** Every job (draft, breaking, analytics, backup) and the bot sends a Telegram message when it fails. The message includes the last log lines, with secrets removed, and a tip for common causes like no credits, an expired login, a full disk, or no internet. A job that keeps failing alerts at most once every `alerts.repeat_minutes` (180), and sends one "working again" note when it recovers.
@@ -220,6 +274,8 @@ python scripts/backup.py --no-telegram   # back up now, keep it local only
 python scripts/alert.py --test           # send a test failure alert
 python scripts/analytics.py --no-telegram # pull stats and update learnings without the Telegram report
 python scripts/doctor.py          # check config, FFmpeg, fonts, tokens and API keys
+python scripts/lab.py poll             # check the Nextcloud lab folder now and process a ready recording
+python scripts/lab.py ideas --force # suggest this week's lab video ideas now
 python scripts/test_render.py     # offline render smoke test (no network)
 python scripts/test_recap_newsroom.py   # render a 30 s newsroom sample
 python -m unittest discover -s tests -v   # unit tests (stdlib only)

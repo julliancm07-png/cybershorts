@@ -1,0 +1,61 @@
+{
+ "shorts": [
+  {
+   "id": 11,
+   "title": "Router flaw lets attackers reset passwords",
+   "desc": "A router bug was disclosed. Vendors shipped a patch."
+  },
+  {
+   "id": 12,
+   "title": "Phishing kit abuses QR codes",
+   "desc": "Attackers hide links in QR codes. Scan with care."
+  },
+  {
+   "id": 13,
+   "title": "New Linux flaw gives root",
+   "desc": "A local privilege bug affects many distros. Patch now."
+  }
+ ],
+ "llm": {
+  "ideas": [
+   {
+    "title": "Reset a router password the way the flaw does",
+    "short_ids": [
+     11
+    ],
+    "news_hook": "This week's router flaw let attackers reset passwords.",
+    "lab_angle": "Reproduce the weak reset flow on a deliberately vulnerable router image in my lab.",
+    "setup": "Vulnerable router VM and a Kali VM on an isolated VLAN.",
+    "talking_points": [
+     "What the flaw is",
+     "Why resets are risky",
+     "Lab setup",
+     "Run the reset",
+     "Read the logs",
+     "How to patch"
+    ],
+    "safety": "Only my own VMs on an isolated lab VLAN.",
+    "est_minutes": 6
+   },
+   {
+    "title": "Spotting QR phishing with a mail sandbox",
+    "short_ids": [
+     12,
+     13
+    ],
+    "news_hook": "QR code phishing is in the news.",
+    "lab_angle": "Send a harmless QR code email through my own mail server and inspect it.",
+    "setup": "Mail VM plus a browser VM.",
+    "talking_points": [
+     "How QR phishing works",
+     "Build the test mail",
+     "Decode the code",
+     "Check headers",
+     "Block rule"
+    ],
+    "safety": "Everything stays on my lab network.",
+    "est_minutes": 5
+   }
+  ]
+ }
+}

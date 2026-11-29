@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:s="http://sabredav.org/ns" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns">
+ <d:response>
+  <d:href>/remote.php/dav/files/jules/cybershorts-lab/</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:getlastmodified>Sat, 28 Nov 2026 14:00:00 GMT</d:getlastmodified>
+    <d:resourcetype><d:collection/></d:resourcetype>
+    <d:getetag>&quot;5f1c2a&quot;</d:getetag>
+    
+    <oc:fileid>100</oc:fileid>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+ </d:response>
+ <d:response>
+  <d:href>/remote.php/dav/files/jules/cybershorts-lab/proxmox-setup.mp4</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:getlastmodified>Sat, 28 Nov 2026 15:30:12 GMT</d:getlastmodified>
+    <d:resourcetype/>
+    <d:getetag>&quot;a1b2c3d4e5f6&quot;</d:getetag>
+    <d:getcontentlength>1288490188</d:getcontentlength>
+    <d:getcontenttype>video/mp4</d:getcontenttype>
+    <oc:fileid>4201</oc:fileid>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+ </d:response>
+ <d:response>
+  <d:href>/remote.php/dav/files/jules/cybershorts-lab/kali-nmap-scan.mkv</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:getlastmodified>Sun, 29 Nov 2026 09:12:45 GMT</d:getlastmodified>
+    <d:resourcetype/>
+    <d:getetag>&quot;0f9e8d7c6b5a&quot;</d:getetag>
+    <d:getcontentlength>734003200</d:getcontentlength>
+    <d:getcontenttype>video/x-matroska</d:getcontenttype>
+    <oc:fileid>4202</oc:fileid>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+ </d:response>
+</d:multistatus>

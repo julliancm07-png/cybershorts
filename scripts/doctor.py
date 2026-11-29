@@ -27,6 +27,52 @@ def run(cmd, timeout=20) -> str:
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
 
 
+def lab_walkthroughs(cfg, offline: bool) -> None:
+    """Lab walkthrough checks. Optional feature: never fails the run when it is off, never raises,
+    never prints the Nextcloud app password."""
+    try:
+        import shutil as _sh
+        from cybershorts import lab_source
+
+        print("\nLab walkthroughs (optional)")
+        print("  lab enabled: %s" % ("yes" if cfg.get("lab.enabled", True) else "no (lab.enabled is false)"))
+        for attr, label in (("nextcloud_url", "NEXTCLOUD_URL"), ("nextcloud_user", "NEXTCLOUD_USER"),
+                            ("nextcloud_app_password", "NEXTCLOUD_APP_PASSWORD")):
+            print("  %s: %s" % (label, "set" if getattr(cfg, attr, "") else "not set"))
+        if not lab_source.configured(cfg):
+            print("  (lab is off until lab.enabled is true and all three NEXTCLOUD_* values are set)")
+            return
+        try:
+            verify = lab_source.effective_verify(cfg)
+        except lab_source.NextcloudError as e:
+            report(False, "lab Nextcloud URL", str(e)[:200])
+            return
+        if isinstance(verify, str):
+            tls = "CA bundle " + verify
+        elif verify is False:
+            tls = "verification off (private host, lab.verify_tls: false)"
+        else:
+            tls = "verification on"
+        print("  TLS: " + tls)
+        if offline:
+            print("  (Nextcloud check skipped: --offline)")
+        else:
+            try:
+                files = lab_source.propfind(cfg)
+                report(True, "Nextcloud reachable, login OK", "%d recording(s) in %s"
+                       % (len(files), cfg.get("lab.folder", "cybershorts-lab")))
+            except lab_source.NextcloudError as e:
+                report(False, "Nextcloud lab folder", str(e)[:200])
+        if cfg.get("lab.ocr_check", False):
+            report(_sh.which("tesseract") is not None, "tesseract present (lab.ocr_check is on)")
+        free_gb = _sh.disk_usage(str(cfg.path("work"))).free / 1024 ** 3
+        need_gb = (float(cfg.get("lab.max_mb", 4000)) + float(cfg.get("lab.min_free_mb", 2048))) / 1024
+        report(free_gb >= need_gb, "free disk for lab work",
+               "%.1f GB free in data/work, lab needs %.1f GB" % (free_gb, need_gb))
+    except Exception as e:  # noqa: BLE001
+        print("! lab checks could not run: %s" % type(e).__name__)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--offline", action="store_true", help="skip network checks")
@@ -127,6 +173,8 @@ def main() -> int:
                    if any((sound_dir / (n + ext)).is_file() and (sound_dir / (n + ext)).stat().st_size > 0
                           for ext in (".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac")))
         print("  (Sound kit: %d/%d files in data/%s)" % (have, len(kit_names), folder))
+    lab_walkthroughs(cfg, args.offline)
+
     if args.offline:
         print("\nOffline mode: network checks skipped.")
         return 0 if FAILS == 0 else 1

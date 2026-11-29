@@ -1,0 +1,58 @@
+<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:s="http://sabredav.org/ns" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns">
+ <d:response>
+  <d:href>/remote.php/dav/files/jules/cybershorts-lab/</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:getlastmodified>Sat, 28 Nov 2026 14:00:00 GMT</d:getlastmodified>
+    <d:resourcetype><d:collection/></d:resourcetype>
+    <d:getetag>&quot;5f1c2a&quot;</d:getetag>
+    
+    <oc:fileid>100</oc:fileid>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+ </d:response>
+ <d:response>
+  <d:href>/remote.php/dav/files/jules/cybershorts-lab/Homelab%20VLAN%20setup%20part%201.mp4</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:getlastmodified>Sat, 28 Nov 2026 15:30:12 GMT</d:getlastmodified>
+    <d:resourcetype/>
+    <d:getetag>&quot;aa11bb22&quot;</d:getetag>
+    <d:getcontentlength>52428800</d:getcontentlength>
+    <d:getcontenttype>video/mp4</d:getcontenttype>
+    <oc:fileid>4301</oc:fileid>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+ </d:response>
+ <d:response>
+  <d:href>/remote.php/dav/files/jules/cybershorts-lab/caf%C3%A9%20DNS%20%E2%80%93%20AdGuard.mp4</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:getlastmodified>Sat, 28 Nov 2026 16:00:00 GMT</d:getlastmodified>
+    <d:resourcetype/>
+    <d:getetag>&quot;cc33dd44&quot;</d:getetag>
+    <d:getcontentlength>31457280</d:getcontentlength>
+    <d:getcontenttype>video/mp4</d:getcontenttype>
+    <oc:fileid>4302</oc:fileid>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+ </d:response>
+ <d:response>
+  <d:href>https://cloud.home.lan/remote.php/dav/files/jules/cybershorts-lab/Wireshark%20%231%20(final).mov</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:getlastmodified>Sat, 28 Nov 2026 17:00:00 GMT</d:getlastmodified>
+    <d:resourcetype/>
+    <d:getetag>&quot;ee55ff66&quot;</d:getetag>
+    <d:getcontentlength>10485760</d:getcontentlength>
+    <d:getcontenttype>video/quicktime</d:getcontenttype>
+    <oc:fileid>4303</oc:fileid>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+ </d:response>
+</d:multistatus>

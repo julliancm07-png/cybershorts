@@ -141,6 +141,62 @@ GROWTH_KEYS = [
 ]
 
 
+# Every lab.* key (Nextcloud lab walkthroughs), as dotted paths. Each must exist in DEFAULTS and in the example YAML.
+LAB_KEYS = [
+    "lab.enabled",
+    "lab.folder",
+    "lab.verify_tls",
+    "lab.ca_bundle",
+    "lab.extensions",
+    "lab.settle_seconds",
+    "lab.max_mb",
+    "lab.min_free_mb",
+    "lab.max_minutes",
+    "lab.audio_track",
+    "lab.denoise",
+    "lab.highpass_hz",
+    "lab.loudness.i",
+    "lab.loudness.tp",
+    "lab.loudness.lra",
+    "lab.trim_silence",
+    "lab.max_silence",
+    "lab.keep_silence",
+    "lab.silence_db",
+    "lab.static_only",
+    "lab.whisper_model",
+    "lab.whisper_prompt",
+    "lab.language",
+    "lab.model",
+    "lab.inventory",
+    "lab.allowed_domains",
+    "lab.intro_seconds",
+    "lab.outro_seconds",
+    "lab.width",
+    "lab.height",
+    "lab.fps",
+    "lab.crf",
+    "lab.preset",
+    "lab.render_timeout",
+    "lab.category_id",
+    "lab.privacy",
+    "lab.captions",
+    "lab.caption_name",
+    "lab.first_comment",
+    "lab.subscribe_line",
+    "lab.ocr_check",
+    "lab.ocr_every_seconds",
+    "lab.make_short",
+    "lab.ideas.enabled",
+    "lab.ideas.count",
+    "lab.preview.height",
+    "lab.preview.fps",
+    "lab.preview.max_mb",
+    "lab.preview.min_kbps_720",
+    "lab.poll_alert_after",
+    "lab.quiet_before_jobs_minutes",
+]
+
+
 # Every sound.* key (ElevenLabs sound kit) plus music.prefer_kit, as dotted paths. Each must exist in DEFAULTS and in the example YAML.
 SOUND_KEYS = [
     "sound.enabled",
@@ -251,6 +307,13 @@ class ConfigParityTests(unittest.TestCase):
                 _get(config.DEFAULTS, dotted)
                 _get(example, dotted)
 
+    def test_lab_keys_exist_in_defaults_and_example(self):
+        example = self._example()
+        for dotted in LAB_KEYS:
+            with self.subTest(key=dotted):
+                _get(config.DEFAULTS, dotted)
+                _get(example, dotted)
+
     def test_sound_keys_exist_in_defaults_and_example(self):
         example = self._example()
         for dotted in SOUND_KEYS:
@@ -263,7 +326,7 @@ class ConfigParityTests(unittest.TestCase):
         cfg = config.load()
         diffs = _diff(config.DEFAULTS, cfg.raw)
         self.assertEqual(diffs, [], "empty config.yaml did not yield DEFAULTS:\n" + "\n".join(diffs))
-        for dotted in V3_KEYS + SOUND_KEYS + NEWSROOM_KEYS + GROWTH_KEYS:
+        for dotted in V3_KEYS + SOUND_KEYS + NEWSROOM_KEYS + GROWTH_KEYS + LAB_KEYS:
             with self.subTest(key=dotted):
                 _get(cfg.raw, dotted)
 
@@ -283,6 +346,13 @@ class ConfigParityTests(unittest.TestCase):
                 continue
             keys.add(line.split("=", 1)[0].strip())
         self.assertEqual(keys, set(config.SECRET_KEYS))
+
+    def test_nextcloud_secrets_become_config_attributes(self):
+        for key in ("NEXTCLOUD_URL", "NEXTCLOUD_USER", "NEXTCLOUD_APP_PASSWORD"):
+            self.assertIn(key, config.SECRET_KEYS)
+        cfg = config.Config(Path(self._tmp.name), {}, {"NEXTCLOUD_APP_PASSWORD": "pw"})
+        self.assertEqual(cfg.nextcloud_app_password, "pw")
+        self.assertEqual(cfg.nextcloud_url, "")
 
     def test_nvd_api_key_is_a_secret(self):
         self.assertIn("NVD_API_KEY", config.SECRET_KEYS)

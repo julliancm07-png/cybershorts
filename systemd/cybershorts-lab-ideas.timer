@@ -1,0 +1,10 @@
+[Unit]
+Description=Suggest lab walkthrough ideas every Friday afternoon
+
+[Timer]
+OnCalendar=Fri *-*-* 17:00:00 America/New_York
+Persistent=true
+Unit=cybershorts-lab-ideas.service
+
+[Install]
+WantedBy=timers.target

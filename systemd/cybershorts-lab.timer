@@ -1,0 +1,11 @@
+[Unit]
+Description=Check the Nextcloud lab folder for new recordings every 15 minutes
+
+[Timer]
+OnCalendar=*:0/15
+RandomizedDelaySec=60
+Persistent=false
+Unit=cybershorts-lab.service
+
+[Install]
+WantedBy=timers.target

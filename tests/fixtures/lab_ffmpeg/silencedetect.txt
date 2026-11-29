@@ -1,0 +1,23 @@
+[aist#0:0/pcm_s16le @ 0x559732c7c100] Guessed Channel Layout: mono
+Input #0, wav, from '/tmp/labx/w/clean.wav':
+  Metadata:
+    encoder         : Lavf60.16.100
+  Duration: 00:00:20.00, bitrate: 768 kb/s
+  Stream #0:0: Audio: pcm_s16le ([1][0][0][0] / 0x0001), 48000 Hz, 1 channels, s16, 768 kb/s
+Stream mapping:
+  Stream #0:0 -> #0:0 (pcm_s16le (native) -> pcm_s16le (native))
+Press [q] to stop, [?] for help
+Output #0, null, to 'pipe:':
+  Metadata:
+    encoder         : Lavf60.16.100
+  Stream #0:0: Audio: pcm_s16le, 48000 Hz, mono, s16, 768 kb/s
+    Metadata:
+      encoder         : Lavc60.31.102 pcm_s16le
+[silencedetect @ 0x559732c83700] silence_start: 3.04627
+[silencedetect @ 0x559732c83700] silence_end: 5.04019 | silence_duration: 1.99392
+[silencedetect @ 0x559732c83700] silence_start: 8.03913
+[silencedetect @ 0x559732c83700] silence_end: 10.5434 | silence_duration: 2.50427
+[silencedetect @ 0x559732c83700] silence_start: 13.0285
+[silencedetect @ 0x559732c83700] silence_end: 17.0449 | silence_duration: 4.01638
+[out#0/null @ 0x559732c55980] video:0kB audio:1875kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown
+size=N/A time=00:00:19.96 bitrate=N/A speed= 869x    

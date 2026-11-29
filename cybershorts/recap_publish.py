@@ -100,13 +100,14 @@ def recap_caption(data: dict, draft_id: int) -> str:
     return cap[:CAPTION_LIMIT]
 
 
-def send_review(cfg, draft_id: int, data: dict, preview, thumb, full) -> int | None:
+def send_review(cfg, draft_id: int, data: dict, preview, thumb, full, *, caption: str | None = None) -> int | None:
     """Send thumbnail (best effort) then the preview video with the review keyboard.
     Falls back to a text message (server path + keyboard) if the preview is missing or too big."""
     from .telegram import recap_keyboard
 
     tg = pipeline._telegram(cfg)
-    caption = recap_caption(data, draft_id)
+    if caption is None:
+        caption = recap_caption(data, draft_id)
     kb = recap_keyboard(draft_id)
     if thumb and Path(thumb).exists():
         try:

@@ -1,0 +1,141 @@
+<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:s="http://sabredav.org/ns" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns">
+ <d:response>
+  <d:href>/remote.php/dav/files/jules/cybershorts-lab/</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:getlastmodified>Sat, 28 Nov 2026 14:00:00 GMT</d:getlastmodified>
+    <d:resourcetype><d:collection/></d:resourcetype>
+    <d:getetag>&quot;5f1c2a&quot;</d:getetag>
+    
+    <oc:fileid>100</oc:fileid>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+ </d:response>
+ <d:response>
+  <d:href>/remote.php/dav/files/jules/cybershorts-lab/Archive/</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:getlastmodified>Sat, 28 Nov 2026 14:00:00 GMT</d:getlastmodified>
+    <d:resourcetype><d:collection/></d:resourcetype>
+    <d:getetag>&quot;77aa88&quot;</d:getetag>
+    
+    <oc:fileid>4400</oc:fileid>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+ </d:response>
+ <d:response>
+  <d:href>/remote.php/dav/files/jules/cybershorts-lab/good-take.mp4</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:getlastmodified>Sat, 28 Nov 2026 15:00:00 GMT</d:getlastmodified>
+    <d:resourcetype/>
+    <d:getetag>&quot;9a8b7c6d&quot;</d:getetag>
+    <d:getcontentlength>2048000</d:getcontentlength>
+    <d:getcontenttype>video/mp4</d:getcontenttype>
+    <oc:fileid>4401</oc:fileid>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+ </d:response>
+ <d:response>
+  <d:href>/remote.php/dav/files/jules/cybershorts-lab/recording.mp4.part</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:getlastmodified>Sat, 28 Nov 2026 15:01:00 GMT</d:getlastmodified>
+    <d:resourcetype/>
+    <d:getetag>&quot;1111aaaa&quot;</d:getetag>
+    <d:getcontentlength>1024</d:getcontentlength>
+    <d:getcontenttype>application/octet-stream</d:getcontenttype>
+    <oc:fileid>4402</oc:fileid>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+ </d:response>
+ <d:response>
+  <d:href>/remote.php/dav/files/jules/cybershorts-lab/.~lock.good-take.mp4%23</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:getlastmodified>Sat, 28 Nov 2026 15:02:00 GMT</d:getlastmodified>
+    <d:resourcetype/>
+    <d:getetag>&quot;2222bbbb&quot;</d:getetag>
+    <d:getcontentlength>120</d:getcontentlength>
+    <d:getcontenttype>application/octet-stream</d:getcontenttype>
+    <oc:fileid>4403</oc:fileid>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+ </d:response>
+ <d:response>
+  <d:href>/remote.php/dav/files/jules/cybershorts-lab/~tmp-render.mp4</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:getlastmodified>Sat, 28 Nov 2026 15:03:00 GMT</d:getlastmodified>
+    <d:resourcetype/>
+    <d:getetag>&quot;3333cccc&quot;</d:getetag>
+    <d:getcontentlength>2048</d:getcontentlength>
+    <d:getcontenttype>video/mp4</d:getcontenttype>
+    <oc:fileid>4404</oc:fileid>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+ </d:response>
+ <d:response>
+  <d:href>/remote.php/dav/files/jules/cybershorts-lab/.hidden.mp4</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:getlastmodified>Sat, 28 Nov 2026 15:04:00 GMT</d:getlastmodified>
+    <d:resourcetype/>
+    <d:getetag>&quot;4444dddd&quot;</d:getetag>
+    <d:getcontentlength>2048</d:getcontentlength>
+    <d:getcontenttype>video/mp4</d:getcontenttype>
+    <oc:fileid>4405</oc:fileid>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+ </d:response>
+ <d:response>
+  <d:href>/remote.php/dav/files/jules/cybershorts-lab/take%202%20(conflicted%20copy%202026-11-28).mp4</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:getlastmodified>Sat, 28 Nov 2026 15:05:00 GMT</d:getlastmodified>
+    <d:resourcetype/>
+    <d:getetag>&quot;5555eeee&quot;</d:getetag>
+    <d:getcontentlength>2048</d:getcontentlength>
+    <d:getcontenttype>video/mp4</d:getcontenttype>
+    <oc:fileid>4406</oc:fileid>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+ </d:response>
+ <d:response>
+  <d:href>/remote.php/dav/files/jules/cybershorts-lab/notes.txt</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:getlastmodified>Sat, 28 Nov 2026 15:06:00 GMT</d:getlastmodified>
+    <d:resourcetype/>
+    <d:getetag>&quot;6666ffff&quot;</d:getetag>
+    <d:getcontentlength>300</d:getcontentlength>
+    <d:getcontenttype>text/plain</d:getcontenttype>
+    <oc:fileid>4407</oc:fileid>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+ </d:response>
+ <d:response>
+  <d:href>/remote.php/dav/files/jules/cybershorts-lab/UPPER.MKV</d:href>
+  <d:propstat>
+   <d:prop>
+    <d:getlastmodified>Sat, 28 Nov 2026 15:07:00 GMT</d:getlastmodified>
+    <d:resourcetype/>
+    <d:getetag>&quot;7777aaaa&quot;</d:getetag>
+    <d:getcontentlength>4096</d:getcontentlength>
+    <d:getcontenttype>video/x-matroska</d:getcontenttype>
+    <oc:fileid>4408</oc:fileid>
+   </d:prop>
+   <d:status>HTTP/1.1 200 OK</d:status>
+  </d:propstat>
+ </d:response>
+</d:multistatus>

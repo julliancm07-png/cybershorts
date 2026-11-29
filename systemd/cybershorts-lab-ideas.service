@@ -1,0 +1,17 @@
+[Unit]
+Description=cybershorts: suggest this week's lab walkthrough ideas and send them to Telegram
+After=network-online.target
+Wants=network-online.target
+OnFailure=cybershorts-alert@fail:%N.service
+OnSuccess=cybershorts-alert@ok:%N.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=10min
+User=cybershorts
+Group=cybershorts
+WorkingDirectory=/opt/cybershorts
+ExecStart=/opt/cybershorts/.venv/bin/python scripts/lab.py ideas
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full

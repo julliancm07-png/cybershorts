@@ -497,3 +497,109 @@ recap:
     audio_kbps: 64
     # Upper limit on the preview video bitrate in kbps.
     max_kbps: 1500
+
+# Lab walkthroughs (cybershorts/lab*.py): long screen recordings synced from Nextcloud, edited and published as lab videos.
+lab:
+  # Master switch; inert until NEXTCLOUD_URL, NEXTCLOUD_USER and NEXTCLOUD_APP_PASSWORD are set.
+  enabled: true
+  # Nextcloud folder (under the account's files) that holds the OBS recordings.
+  folder: "cybershorts-lab"
+  # Verify TLS certificates; honoured only for private, .lan, .home.lan and .local hosts.
+  verify_tls: false
+  # Path to a CA bundle file for a private Nextcloud host; empty = system store.
+  ca_bundle: ""
+  # Recording file extensions that are picked up.
+  extensions: [".mp4", ".mkv", ".mov"]
+  # Seconds a recording must stay unchanged before it is processed.
+  settle_seconds: 300
+  # Largest recording accepted, in MB.
+  max_mb: 4000
+  # Free disk space to keep on top of the recording size, in MB.
+  min_free_mb: 2048
+  # Longest recording accepted, in minutes.
+  max_minutes: 20
+  # Zero-based audio track that holds the narration.
+  audio_track: 0
+  # Remove background noise before loudness normalisation.
+  denoise: true
+  # High-pass filter cutoff in Hz (removes rumble below this).
+  highpass_hz: 80
+  # Loudness target: integrated loudness (i, LUFS), true peak (tp, dBTP) and loudness range (lra, LU).
+  loudness: {i: -16, tp: -1.5, lra: 11}
+  # Cut long silent pauses out of the narration.
+  trim_silence: true
+  # Silences longer than this many seconds are shortened.
+  max_silence: 1.2
+  # Seconds of silence kept at each cut so speech does not sound clipped.
+  keep_silence: 0.35
+  # Level below which audio counts as silence, in dB.
+  silence_db: -40
+  # Only cut silence where the screen is also still (keeps on-screen actions intact).
+  static_only: true
+  # Whisper model for captions; empty = the captions.whisper_model default.
+  whisper_model: ""
+  # Vocabulary hint given to Whisper so lab terms are spelled correctly.
+  whisper_prompt: "Homelab walkthrough: Proxmox, Kali Linux, nmap, Wireshark, VLAN, OPNsense, Docker, SSH, DNS, AdGuard, Nextcloud, Metasploitable, DVWA."
+  # Spoken language of the narration.
+  language: "en"
+  # OpenRouter model for lab metadata; empty = llm.model.
+  model: ""
+  # Free-text list of lab gear or tools that the ideas and metadata prompts may mention.
+  inventory: ""
+  # Web domains that may appear in lab text (all others are scrubbed).
+  allowed_domains: []
+  # Seconds of the intro card before the walkthrough.
+  intro_seconds: 3
+  # Seconds of the outro card after the walkthrough.
+  outro_seconds: 12
+  # Output video width in pixels.
+  width: 1920
+  # Output video height in pixels.
+  height: 1080
+  # Output frame rate.
+  fps: 30
+  # x264 quality for the final encode (lower = larger file, better quality).
+  crf: 20
+  # x264 speed preset for the final encode.
+  preset: veryfast
+  # Seconds allowed for one final render before it is stopped.
+  render_timeout: 5400
+  # YouTube category ID for lab videos (28 = Science & Technology).
+  category_id: "28"
+  # YouTube privacy status for uploaded lab videos.
+  privacy: public
+  # Upload English captions built from the narration.
+  captions: true
+  # Track name shown for the uploaded caption track.
+  caption_name: "English"
+  # Post the generated first comment under each lab video.
+  first_comment: true
+  # Last line of the outro card.
+  subscribe_line: "New cyber news Shorts daily."
+  # Read on-screen text with OCR to catch secrets before publishing (needs tesseract).
+  ocr_check: false
+  # Seconds between frames sampled for the OCR check.
+  ocr_every_seconds: 5
+  # Also cut a vertical Short from the best moment of each lab video.
+  make_short: false
+  # Weekly lab video ideas drawn from the week's published Shorts.
+  ideas:
+    # Post the weekly ideas message on Friday evenings.
+    enabled: true
+    # Most ideas suggested per week.
+    count: 3
+  # Preview clip sent to Telegram for review.
+  preview:
+    # Preview height in pixels.
+    height: 720
+    # Preview frame rate.
+    fps: 15
+    # Largest preview file in MB.
+    max_mb: 45
+    # Lowest video bitrate in kbps for a 720p preview; below it the preview drops to 480p.
+    min_kbps_720: 450
+  # Failed polls in a row before the lab sends a Telegram alert.
+  poll_alert_after: 4
+  # Do not start a recording when the scheduled draft or recap job starts within this many minutes, so a long
+  # render never holds the draft lock when that job is due (0 = always start). It runs after the job instead.
+  quiet_before_jobs_minutes: 120

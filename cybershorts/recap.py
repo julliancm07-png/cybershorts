@@ -150,7 +150,7 @@ def account_week(cfg: Config, conn, now: datetime | None = None) -> int:
     """Week number of the channel: calendar weeks (Mon-Sun, recap.timezone) since the first Short that was
     actually posted (has a YouTube id). Drafts that were never posted don't count. 1 when nothing is posted."""
     row = conn.execute(
-        "SELECT MIN(created_at) FROM drafts WHERE COALESCE(kind,'regular') != 'recap' AND youtube_id IS NOT NULL"
+        f"SELECT MIN(created_at) FROM drafts WHERE {db.news_kind_sql()} AND youtube_id IS NOT NULL"
     ).fetchone()
     first = _parse_ts(row[0] if row else None)
     if first is None:

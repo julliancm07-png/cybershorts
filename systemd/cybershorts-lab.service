@@ -1,0 +1,18 @@
+[Unit]
+Description=cybershorts: process new lab walkthrough recordings from Nextcloud and send them for review
+After=network-online.target
+Wants=network-online.target
+OnFailure=cybershorts-alert@fail:%N.service
+OnSuccess=cybershorts-alert@ok:%N.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=150min
+Nice=10
+User=cybershorts
+Group=cybershorts
+WorkingDirectory=/opt/cybershorts
+ExecStart=/opt/cybershorts/.venv/bin/python scripts/lab.py poll
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full

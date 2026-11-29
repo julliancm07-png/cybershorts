@@ -76,7 +76,7 @@ def _short_error(cfg: Config, e: Exception, limit: int = 200) -> str:
     """Short error text with any configured secret values removed."""
     msg = f"{type(e).__name__}: {e}"
     for name in ("telegram_bot_token", "openrouter_api_key", "pexels_api_key", "pixabay_api_key",
-                 "elevenlabs_api_key", "nvd_api_key"):
+                 "elevenlabs_api_key", "nvd_api_key", "nextcloud_app_password"):
         secret = getattr(cfg, name, None)
         if secret and isinstance(secret, str):
             msg = msg.replace(secret, "***")
@@ -250,6 +250,12 @@ def cleanup(cfg: Config) -> int:
                     pass
     finally:
         conn.close()
+    try:
+        from . import lab_source
+
+        removed += int(lab_source.cleanup_work(cfg, days) or 0)
+    except Exception as e:  # noqa: BLE001 - lab leftovers never break cleanup
+        log.warning("Lab work cleanup skipped: %s", type(e).__name__)
     if removed:
         log.info("Cleanup removed %d files", removed)
     return removed
@@ -835,6 +841,10 @@ def publish(cfg: Config, draft_id: int, targets: set[str]) -> str:
             from . import recap_publish
 
             return recap_publish.publish(cfg, draft_id)
+        if (row["kind"] if "kind" in row.keys() else None) == "lab":
+            from . import lab_publish
+
+            return lab_publish.publish(cfg, draft_id)
         if row["status"] == "published":
             return f"Draft {draft_id} is already published."
         if row["status"] == "publishing":

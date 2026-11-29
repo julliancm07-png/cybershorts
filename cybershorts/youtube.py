@@ -96,7 +96,10 @@ def get_service(cfg, api: str = "youtube", version: str = "v3"):
 
 
 def upload(cfg, video, title: str, description: str, tags: list[str] | None = None, *,
-           category_id: str | None = None) -> str:
+           category_id: str | None = None, privacy: str | None = None,
+           synthetic: bool | None = None, language: str | None = None) -> str:
+    """Upload a video. privacy/synthetic/language default to None: when None the body is
+    built exactly as before (config values, no language fields)."""
     from googleapiclient.errors import HttpError
     from googleapiclient.http import MediaFileUpload
 
@@ -111,11 +114,15 @@ def upload(cfg, video, title: str, description: str, tags: list[str] | None = No
             "categoryId": str(category_id if category_id else cfg.get("youtube.category_id", "28")),
         },
         "status": {
-            "privacyStatus": cfg.get("youtube.privacy", "public"),
+            "privacyStatus": cfg.get("youtube.privacy", "public") if privacy is None else privacy,
             "selfDeclaredMadeForKids": bool(cfg.get("youtube.made_for_kids", False)),
-            "containsSyntheticMedia": bool(cfg.get("youtube.contains_synthetic_media", False)),
+            "containsSyntheticMedia": (bool(cfg.get("youtube.contains_synthetic_media", False))
+                                       if synthetic is None else bool(synthetic)),
         },
     }
+    if language is not None:
+        body["snippet"]["defaultLanguage"] = language
+        body["snippet"]["defaultAudioLanguage"] = language
     media = MediaFileUpload(str(video), mimetype="video/mp4", chunksize=8 * 1024 * 1024, resumable=True)
     request = yt.videos().insert(part="snippet,status", body=body, media_body=media)
     response = None
@@ -134,6 +141,53 @@ def upload(cfg, video, title: str, description: str, tags: list[str] | None = No
     if not vid:
         raise RuntimeError(f"YouTube upload returned no id: {response}")
     return vid
+
+
+def upload_caption(cfg, vid: str, srt_path, *, language: str = "en",
+                   name: str = "English") -> tuple[str | None, str]:
+    """Upload an SRT caption track. Never raises. Returns (caption_id, reason); id is None on skip/failure."""
+    try:
+        if not has_scope(cfg, SCOPE_FORCE_SSL):
+            log.info("Caption upload skipped: token lacks the youtube.force-ssl scope")
+            return None, "missing YouTube permission for captions; re-run auth_youtube.py"
+        from googleapiclient.errors import HttpError
+        from googleapiclient.http import MediaFileUpload
+
+        yt = get_service(cfg)
+        body = {"snippet": {"videoId": vid, "language": language, "name": name, "isDraft": False}}
+        for attempt in (0, 1):
+            try:
+                media = MediaFileUpload(str(srt_path), mimetype="application/octet-stream", resumable=False)
+                resp = yt.captions().insert(part="snippet", body=body, media_body=media).execute()
+                return resp.get("id"), "ok"
+            except HttpError as e:
+                status = getattr(e.resp, "status", 0)
+                if attempt == 0 and status >= 500:
+                    log.warning("Caption insert failed (HTTP %s), retrying once", status)
+                    time.sleep(5)
+                    # a 5xx can come after the track was created; a blind retry would add a duplicate
+                    existing = find_caption(cfg, vid, name)
+                    if existing:
+                        return existing, "ok"
+                    continue
+                return None, f"HTTP {status}"
+    except Exception as e:  # noqa: BLE001
+        log.warning("Caption upload failed: %s", type(e).__name__)
+        return None, f"{type(e).__name__}"
+    return None, "unknown"
+
+
+def find_caption(cfg, vid: str, name: str) -> str | None:
+    """Id of the caption track on vid whose snippet.name == name, else None. Never raises."""
+    try:
+        yt = get_service(cfg)
+        resp = yt.captions().list(part="snippet", videoId=vid).execute()
+        for item in resp.get("items") or []:
+            if (item.get("snippet") or {}).get("name") == name:
+                return item.get("id")
+    except Exception as e:  # noqa: BLE001
+        log.warning("Caption lookup failed: %s", type(e).__name__)
+    return None
 
 
 def set_thumbnail(cfg, video_id: str, path) -> tuple[bool, str]:

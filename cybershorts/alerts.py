@@ -52,11 +52,16 @@ _TOKENISH = [
 ]
 
 
+# Configured values that are not secret and would only mangle messages (a user name such as "cybershorts-bot"
+# is part of unit names; the Nextcloud address is not a credential).
+NOT_SECRET = ("TELEGRAM_CHAT_ID", "TIKTOK_REDIRECT_URI", "NEXTCLOUD_USER", "NEXTCLOUD_URL")
+
+
 def scrub(cfg: Config, text: str) -> str:
     """Remove configured secret values and anything shaped like a token."""
     for key in SECRET_KEYS:
         val = getattr(cfg, key.lower(), "") or ""
-        if isinstance(val, str) and len(val) >= 6 and key not in ("TELEGRAM_CHAT_ID", "TIKTOK_REDIRECT_URI"):
+        if isinstance(val, str) and len(val) >= 6 and key not in NOT_SECRET:
             text = text.replace(val, "***")
     for rx in _TOKENISH:
         if rx.groups == 2:
