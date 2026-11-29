@@ -99,3 +99,16 @@ class TagFilterTests(unittest.TestCase):
         hits = [{"tags": "flower, nature", "videos": {"medium": {"url": "BAD", "width": 1920, "height": 1080}}},
                 {"tags": "binary, code", "videos": {"medium": {"url": "GOOD", "width": 1920, "height": 1080}}}]
         self.assertEqual(_pixabay_pick(hits, ["code"], ["nature"]), ["GOOD"])
+
+
+def setUpModule():
+    # these tests download fake bytes; the real-frame check is covered in test_broll_check.py
+    global _clip_patch
+    from unittest import mock as _m
+    from cybershorts import visuals as _v
+    _clip_patch = _m.patch.object(_v, "clip_problem", return_value=None)
+    _clip_patch.start()
+
+
+def tearDownModule():
+    _clip_patch.stop()

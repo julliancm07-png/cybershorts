@@ -82,5 +82,18 @@ class FetchSetTests(unittest.TestCase):
         self.assertGreaterEqual(len(self.calls), 2)
 
 
+
+def setUpModule():
+    # these tests download fake bytes; the real-frame check is covered in test_broll_check.py
+    global _clip_patch
+    from unittest import mock as _m
+    from cybershorts import visuals as _v
+    _clip_patch = _m.patch.object(_v, "clip_problem", return_value=None)
+    _clip_patch.start()
+
+
+def tearDownModule():
+    _clip_patch.stop()
+
 if __name__ == "__main__":
     unittest.main()

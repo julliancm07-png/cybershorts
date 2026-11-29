@@ -50,11 +50,23 @@ def _save_recent(cfg, ids: list[str]) -> None:
 
 
 # ---------- Pixabay ----------
+JUNK_TAGS = ("green screen", "greenscreen", "chroma key", "chromakey", "chroma", "mockup", "mock up",
+             "template", "alpha channel", "transparent", "blank", "placeholder", "copy space", "copyspace")
+
+
+def junk_tags(tags: str, extra: list | None = None) -> bool:
+    """True for stock clips that are templates, not footage (green screens, mockups, blank plates)."""
+    t = " ".join((tags or "").lower().replace(",", " ").split())
+    return any(j in t for j in tuple(JUNK_TAGS) + tuple(str(x).lower() for x in (extra or ())))
+
+
 def tags_ok(tags: str, require: list | None, exclude: list | None) -> bool:
     """Keep a clip only if its tags look cyber/tech and contain nothing off-theme.
     `require` matches as a substring (so "cyber" matches "cybersecurity");
     `exclude` matches whole tag words."""
     t = (tags or "").lower()
+    if junk_tags(t):
+        return False
     words = {w for w in t.replace(",", " ").split() if w}
     if exclude and any(str(x).lower() in words for x in exclude):
         return False
@@ -187,6 +199,46 @@ def pick_local(cfg) -> Path | None:
     return random.choice(clips) if clips else None
 
 
+def clip_problem(path: Path) -> str | None:
+    """Look at 3 frames of a downloaded clip. Returns why it's unusable (green screen, a plain
+    single-colour plate, or undecodable), or None when it looks like real footage."""
+    import subprocess
+
+    try:
+        dur = float(subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "format=duration",
+             "-of", "default=nw=1:nk=1", str(path)], capture_output=True, text=True, timeout=30).stdout.strip())
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return "unreadable video"
+    if dur < 1.0:
+        return "too short"
+    green = plain = 0
+    for frac in (0.2, 0.5, 0.8):
+        try:
+            raw = subprocess.run(
+                ["ffmpeg", "-v", "error", "-ss", f"{dur * frac:.2f}", "-i", str(path), "-frames:v", "1",
+                 "-vf", "scale=16:16:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                capture_output=True, timeout=30).stdout
+        except (OSError, subprocess.SubprocessError):
+            return "undecodable"
+        if len(raw) < 16 * 16 * 3:
+            return "undecodable"
+        px = [raw[i:i + 3] for i in range(0, 16 * 16 * 3, 3)]
+        g = sum(1 for r, gg, b in px if gg > 90 and gg > r * 1.35 and gg > b * 1.35)
+        if g / len(px) > 0.35:
+            green += 1
+        lum = [0.299 * r + 0.587 * gg + 0.114 * b for r, gg, b in px]
+        mean = sum(lum) / len(lum)
+        sd = (sum((v - mean) ** 2 for v in lum) / len(lum)) ** 0.5
+        if sd < 6:
+            plain += 1
+    if green >= 2:
+        return "green screen"
+    if plain >= 3:
+        return "plain single-colour clip"
+    return None
+
+
 def _download(url: str, out_path: Path) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = out_path.with_suffix(out_path.suffix + ".part")
@@ -225,17 +277,25 @@ def _fetch_remote(cfg, provider: str, queries: list[str], out_path: Path, used: 
             q, require, exclude = item, cfg.get("broll.require_tags") or None, cfg.get("broll.exclude_tags") or None
         if not q:
             continue
-        try:
-            link = search(key, q, require, exclude, skip=used, orientation=orientation)
-            if not link:
-                log.info("No suitable %s video for %r", provider, q)
-                continue
-            _download(link, out_path)
-            used.add(link)
-            used.add(_clip_id(link))
-            return out_path
-        except Exception as e:  # noqa: BLE001  (never log the URL: Pixabay keys ride in it)
-            log.warning("%s fetch failed for %r: %s", provider, q, type(e).__name__)
+        check = bool(cfg.get("broll.check_clips", True))
+        for _attempt in range(3 if check else 1):
+            try:
+                link = search(key, q, require, exclude, skip=used, orientation=orientation)
+                if not link:
+                    log.info("No suitable %s video for %r", provider, q)
+                    break
+                _download(link, out_path)
+                used.add(link)
+                used.add(_clip_id(link))
+                why = clip_problem(out_path) if check else None
+                if why:
+                    log.info("Skipped a %s clip for %r: %s", provider, q, why)
+                    out_path.unlink(missing_ok=True)
+                    continue
+                return out_path
+            except Exception as e:  # noqa: BLE001  (never log the URL: Pixabay keys ride in it)
+                log.warning("%s fetch failed for %r: %s", provider, q, type(e).__name__)
+                break
     return None
 
 

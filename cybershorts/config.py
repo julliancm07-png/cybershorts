@@ -84,6 +84,7 @@ DEFAULTS: dict[str, Any] = {
         "ken_burns": True,
         "match_story": False,
         "variety": "story",
+        "check_clips": True,
         "recent_memory": 300,
         "story_exclude_tags": ["baby", "child", "children", "kid", "kids", "wedding", "christmas", "bikini",
                                "dog", "cat", "flower", "beach", "sunset"],

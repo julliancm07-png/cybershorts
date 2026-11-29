@@ -172,6 +172,8 @@ broll:
   # story = each paragraph gets footage matching what it's about (from the script writer), cyber pool as
   # fallback; mixed = alternate story and cyber clips; cyber = only the generic cyber pool below
   variety: story
+  # Check each downloaded clip (3 frames) and skip green screens, blank plates and broken files
+  check_clips: true
   # Remember this many recently used clips and never reuse them
   recent_memory: 300
   # Tags never allowed for story footage (story clips skip require_tags)
