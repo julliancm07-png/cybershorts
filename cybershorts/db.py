@@ -26,6 +26,9 @@ CREATE TABLE IF NOT EXISTS video_stats(
   youtube_id TEXT PRIMARY KEY, draft_id INTEGER, views INTEGER, likes INTEGER, comments INTEGER,
   avg_view_pct REAL, avg_view_sec REAL, fetched_at TEXT
 );
+CREATE TABLE IF NOT EXISTS relevance(
+  url TEXT PRIMARY KEY, score INTEGER, who TEXT, big INTEGER, version TEXT, scored_at TEXT
+);
 """
 
 # Columns added to `drafts` in v3. migrate() adds whichever are missing, so it is safe to run repeatedly
@@ -36,9 +39,16 @@ V3_DRAFT_COLUMNS = {
     "yt_comment_id": "TEXT",
 }
 
+# Growth v1 columns (episode number within a series, consumer relevance score).
+GROWTH_DRAFT_COLUMNS = {
+    "episode": "INTEGER",
+    "consumer_score": "INTEGER",
+}
+
 DRAFT_FIELDS = {
     "story_url", "status", "data_json", "audio_path", "video_path", "tg_message_id",
     "youtube_id", "tiktok_publish_id", "error", "kind", "series", "yt_comment_id",
+    "episode", "consumer_score",
 }
 
 
@@ -55,7 +65,7 @@ def connect(cfg: Config) -> sqlite3.Connection:
 def migrate(conn: sqlite3.Connection) -> None:
     """Add v3 columns to `drafts` that are missing. Idempotent."""
     have = {r[1] for r in conn.execute("PRAGMA table_info(drafts)").fetchall()}
-    for name, ddl in V3_DRAFT_COLUMNS.items():
+    for name, ddl in {**V3_DRAFT_COLUMNS, **GROWTH_DRAFT_COLUMNS}.items():
         if name in have:
             continue
         try:
@@ -64,6 +74,7 @@ def migrate(conn: sqlite3.Connection) -> None:
             # Another process added it between our PRAGMA and ALTER.
             if "duplicate column name" not in str(e):
                 raise
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_drafts_series ON drafts(series, id)")
     conn.commit()
 
 
@@ -228,6 +239,87 @@ def set_urgency(conn: sqlite3.Connection, url: str, score: int) -> None:
         (url, int(score), _now()),
     )
     conn.commit()
+
+
+# --- consumer relevance cache -------------------------------------------------
+
+def get_relevance(conn: sqlite3.Connection, url: str, version: str) -> dict | None:
+    """Cached relevance for url, only when it was scored with the same prompt version."""
+    row = conn.execute("SELECT score, who, big, version FROM relevance WHERE url=?", (url,)).fetchone()
+    if not row or row["version"] != version:
+        return None
+    return {"score": None if row["score"] is None else int(row["score"]),
+            "who": row["who"] or "", "big": bool(row["big"]), "version": row["version"]}
+
+
+def set_relevance(conn: sqlite3.Connection, url: str, score: int, who: str, big: bool, version: str) -> None:
+    conn.execute(
+        "INSERT INTO relevance(url,score,who,big,version,scored_at) VALUES(?,?,?,?,?,?)"
+        " ON CONFLICT(url) DO UPDATE SET score=excluded.score, who=excluded.who, big=excluded.big,"
+        " version=excluded.version, scored_at=excluded.scored_at",
+        (url, int(score), who or "", 1 if big else 0, version, _now()),
+    )
+    conn.commit()
+
+
+# --- episode numbering -------------------------------------------------------
+
+def _live_where(series: str | None, exclude_breaking: bool, stale_hours) -> tuple[str, list]:
+    """SQL condition + params for drafts that hold an episode slot in `series`.
+
+    Live = same series, not a recap, not rejected, not failed (a failed draft that already rendered
+    a video keeps its number so a retry or re-render cannot reuse it), optionally not a breaking
+    draft, and not stale (rendered/awaiting_voice, never uploaded, untouched for `stale_hours`)."""
+    sql = (" series IS ? AND COALESCE(kind,'regular') != 'recap' AND status != 'rejected'"
+           " AND (status != 'failed' OR COALESCE(video_path,'') != '')")
+    args: list = [series]
+    if exclude_breaking:
+        sql += " AND COALESCE(kind,'regular') != 'breaking'"
+    if stale_hours is not None and float(stale_hours) > 0:
+        cutoff = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() - float(stale_hours) * 3600))
+        sql += (" AND NOT (status IN ('rendered','awaiting_voice') AND youtube_id IS NULL"
+                " AND tiktok_publish_id IS NULL AND updated_at < ?)")
+        args.append(cutoff)
+    return sql, args
+
+
+def next_episode(conn: sqlite3.Connection, draft_id: int, series: str | None, *,
+                 exclude_breaking: bool = False, stale_hours=None) -> int:
+    """The number `draft_id` takes in `series` now (no writes); shared by assign_episode and the
+    publish-time peek so both always agree.
+
+    n = max(highest earlier episode, count of earlier live drafts) + 1, skipping any number another
+    live draft of the series already holds."""
+    live, args = _live_where(series, exclude_breaking, stale_hours)
+    row = conn.execute(f"SELECT MAX(episode), COUNT(*) FROM drafts WHERE {live} AND id < ?",
+                       (*args, draft_id)).fetchone()
+    top, earlier = int(row[0] or 0), int(row[1] or 0)
+    # every earlier live draft (numbered or not yet) gets a slot before this one; never go
+    # below an already-used number (a rejection must not hand a published number out again)
+    n = max(top, earlier) + 1
+    taken = {int(r[0]) for r in conn.execute(
+        f"SELECT episode FROM drafts WHERE {live} AND id != ? AND episode IS NOT NULL",
+        (*args, draft_id))}
+    while n in taken:
+        n += 1
+    return n
+
+
+def assign_episode(conn: sqlite3.Connection, draft_id: int, series: str | None, *,
+                   exclude_breaking: bool = False, stale_hours=None) -> int:
+    """Atomically number a draft within its series and store it in drafts.episode (see next_episode
+    for the rule). Runs in BEGIN IMMEDIATE so concurrent renders serialise on the write lock."""
+    conn.commit()  # no transaction may be open when BEGIN IMMEDIATE runs
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        n = next_episode(conn, draft_id, series, exclude_breaking=exclude_breaking,
+                         stale_hours=stale_hours)
+        conn.execute("UPDATE drafts SET episode=?, updated_at=? WHERE id=?", (n, _now(), draft_id))
+        conn.commit()
+        return n
+    except BaseException:
+        conn.rollback()
+        raise
 
 
 # --- CVE de-duplication ------------------------------------------------------

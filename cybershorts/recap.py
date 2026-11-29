@@ -185,7 +185,8 @@ def select_stories(cfg: Config, conn, now: datetime | None = None, *, week: str 
         items.append({
             "draft_id": int(r["id"]), "youtube_id": str(r["youtube_id"]), "url": r["story_url"],
             "title": " ".join(title.split()), "summary": (r["story_summary"] or "").strip(),
-            "script": data.get("script", ""), "description": data.get("description", ""),
+            "script": data.get("script", ""),
+            "description": data.get("description_base") or data.get("description", ""),
             "breaking": bool(data.get("breaking")) or r["kind"] == "breaking",
             "source": _story_source(r, r["story_url"]),
             "series": data.get("series") or "", "data": data,

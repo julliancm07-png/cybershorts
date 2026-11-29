@@ -220,7 +220,12 @@ def video_stats(cfg, ids) -> dict[str, dict]:
 
 
 def analytics_stats(cfg, ids, start: str) -> dict[str, dict]:
-    """YouTube Analytics v2 per-video retention -> {id: {views, avg_view_sec, avg_view_pct}}."""
+    """YouTube Analytics v2 per-video retention -> {id: {views, avg_view_sec, avg_view_pct[, subs_gained]}}.
+
+    subscribersGained is requested when analytics.subscribers is true (default) and parsed only when the
+    row actually carries a 5th column, so 4-column responses keep working."""
+    want_subs = bool(cfg.get("analytics.subscribers", True))
+    metrics = "views,averageViewDuration,averageViewPercentage" + (",subscribersGained" if want_subs else "")
     yta = get_service(cfg, "youtubeAnalytics", "v2")
     out: dict[str, dict] = {}
     end = time.strftime("%Y-%m-%d")
@@ -228,9 +233,12 @@ def analytics_stats(cfg, ids, start: str) -> dict[str, dict]:
         resp = yta.reports().query(
             ids="channel==MINE", startDate=start, endDate=end, dimensions="video",
             filters="video==" + ",".join(batch),
-            metrics="views,averageViewDuration,averageViewPercentage",
+            metrics=metrics,
             sort="-views", maxResults=200,  # video dimension requires sort; batches stay <= 200 ids
         ).execute()
         for row in resp.get("rows", []) or []:
-            out[str(row[0])] = {"views": int(row[1]), "avg_view_sec": float(row[2]), "avg_view_pct": float(row[3])}
+            entry = {"views": int(row[1]), "avg_view_sec": float(row[2]), "avg_view_pct": float(row[3])}
+            if len(row) > 4 and row[4] is not None:
+                entry["subs_gained"] = int(row[4])
+            out[str(row[0])] = entry
     return out

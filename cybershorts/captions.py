@@ -351,18 +351,27 @@ def _card_rows(card: dict) -> list[tuple[str, str, str]]:
     return rows
 
 
-def _badge_events(text: str, color: str, w: int, h: int, hook_title: str, hook_size: int, end: float) -> list[str]:
+def _badge_events(text: str, color: str, w: int, h: int, hook_title: str, hook_size: int, end: float,
+                  *, hook_top: float | None = None) -> list[str]:
     text = (text or "").strip()
     if not text or end <= 0:
         return []
     fs = int(w * 0.05)
     tw = _est_width(text.upper(), fs, 0.74)
     pw, ph = int(tw + 2 * 0.5 * fs + 10), int(fs * 1.55)
+    if pw > int(w * 0.9):
+        # shrink the font instead of clipping the pill
+        fs = max(int(fs * int(w * 0.9) / pw), 24)
+        tw = _est_width(text.upper(), fs, 0.74)
+        pw, ph = int(tw + 2 * 0.5 * fs + 10), int(fs * 1.55)
     pw = min(pw, int(w * 0.9))
     cx, hook_cy = w // 2, int(h * 0.36)
-    per_line = max(4, int((w - 140) / (hook_size * 0.74)))
-    lines = max(1, -(-len(hook_title or "") // per_line)) if hook_title else 1
-    top = hook_cy - int(lines * hook_size * 1.2 / 2) - int(fs * 0.7) - ph
+    if hook_top is not None:
+        top = int(hook_top) - int(fs * 0.7) - ph
+    else:
+        per_line = max(4, int((w - 140) / (hook_size * 0.74)))
+        lines = max(1, -(-len(hook_title or "") // per_line)) if hook_title else 1
+        top = hook_cy - int(lines * hook_size * 1.2 / 2) - int(fs * 0.7) - ph
     top = max(top, int(h * 0.08))
     x0, t0, t1 = format_ass_time(0), format_ass_time(0), format_ass_time(end)
     col = ass_color(color, "#FF3B30")
@@ -428,9 +437,119 @@ def _card_events(card: dict, accent: str, w: int, h: int, start: float, end: flo
     return out
 
 
+def _hook_text_seconds(cfg: Config, hook_text: str | None) -> float:
+    """Seconds the big hook_text card is up (0 = not shown: no text, switch off, or zero length)."""
+    if not (hook_text and str(hook_text).strip()) or not cfg.get("captions.hook_text", True):
+        return 0.0
+    try:
+        return max(0.0, float(cfg.get("captions.hook_text_seconds", 2.5)))
+    except (TypeError, ValueError):
+        return 2.5
+
+
+def _greedy_wrap(words: list[str], fs: float, max_w: float, factor: float) -> list[str]:
+    lines: list[str] = []
+    cur = ""
+    for wd in words:
+        cand = f"{cur} {wd}" if cur else wd
+        if cur and _est_width(cand, fs, factor) > max_w:
+            lines.append(cur)
+            cur = wd
+        else:
+            cur = cand
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def _wrap_est(words: list[str], fs: float, max_w: float, factor: float) -> list[str]:
+    """Word wrap by estimated width, balanced: the fewest lines that fit `max_w`, then the narrowest
+    width that still gives that many lines, so no line ends on a stray single word."""
+    lines = _greedy_wrap(words, fs, max_w, factor)
+    if len(lines) < 2:
+        return lines
+    lo = max((_est_width(wd, fs, factor) for wd in words), default=0.0)
+    hi = max(_est_width(ln, fs, factor) for ln in lines)
+    for _ in range(24):
+        mid = (lo + hi) / 2
+        if len(_greedy_wrap(words, fs, mid, factor)) <= len(lines):
+            hi = mid
+        else:
+            lo = mid
+    return _greedy_wrap(words, fs, hi + 0.01, factor)
+
+
+def _hook_layout(w: int, h: int, text: str, size: int, *, has_badge: bool = False,
+                 ) -> tuple[int, list[str], int]:
+    """(font size, wrapped upper-case lines, centre y) of the hook_text card.
+
+    Font steps down from size*1.15 to size*0.75 until it fits in 2 lines (else 3) of w-220 px. With a
+    badge the hook moves down until the pill clears 0.08h; it never ends within 120 px of
+    the caption block."""
+    words = (text or "").upper().split()
+    max_w = w - 220
+    fs_hi, fs_lo = int(size * 1.15), int(size * 0.75)
+    fs, lines = fs_hi, []
+    for max_lines in (2, 3):  # prefer two balanced lines (a slightly smaller font) over a stray third
+        fs = fs_hi
+        while True:
+            lines = _wrap_est(words, fs, max_w, 0.68)
+            widest = max((_est_width(l, fs, 0.68) for l in lines), default=0)
+            if (len(lines) <= max_lines and widest <= max_w) or fs <= fs_lo:
+                break
+            fs = max(fs_lo, fs - 4)
+        if len(lines) <= max_lines and widest <= max_w:
+            break
+    cy = int(h * 0.36)
+    half = int(len(lines) * fs * 1.2 / 2)
+    if has_badge:
+        bfs = int(w * 0.05)
+        need = int(h * 0.08) + int(bfs * 1.55) + int(bfs * 0.7) + half
+        cy = max(cy, need)
+    cap_top = int(h * 0.6 - size * 1.25)
+    cy = min(cy, cap_top - 120 - half)
+    return fs, lines, cy
+
+
+def _cta_card_events(cta: str, handle: str, promise: str, accent: str, w: int, h: int, size: int,
+                     start: float, end: str) -> list[str]:
+    """End card: CTA sentence ('follow' in accent), handle, promise line (all layer 2)."""
+    t0 = format_ass_time(start)
+    fs = int(size * 0.62)
+    toks = cta.split()
+    cl = _wrap_est(toks, fs, w - 180, 0.55)
+    nl = len(cl)
+    cy = int(h * 0.38)
+    parts = []
+    for ln in cl:
+        parts.append(" ".join(
+            f"{{\\c{accent}&}}{_escape(t)}{{\\c&H00FFFFFF&}}" if _norm(t) == "follow" else _escape(t)
+            for t in ln.split()))
+    out = [f"Dialogue: 2,{t0},{end},Caption,,0,0,0,,"
+           f"{{\\an5\\q0\\pos({w // 2},{cy})\\fad(150,0)\\fs{fs}\\c&H00FFFFFF&}}" + "\\N".join(parts) + "\n"]
+    y = cy + int(nl * fs * 1.2 / 2)
+    if handle:
+        hfs = int(size * 0.9)
+        y += int(hfs * 0.9)
+        out.append(f"Dialogue: 2,{t0},{end},Caption,,0,0,0,,"
+                   f"{{\\an5\\q0\\pos({w // 2},{y})\\fad(150,0)\\fs{hfs}\\c{accent}&}}{_escape(handle)}\n")
+    if promise:
+        out.append(_promise_event(promise, w, h, size, t0, end))
+    return out
+
+
+def _promise_event(promise: str, w: int, h: int, size: int, t0: str, end: str) -> str:
+    pfs = int(size * 0.4)
+    pl = _wrap_est(promise.split(), pfs, w - 200, 0.55)
+    return (f"Dialogue: 2,{t0},{end},Caption,,0,0,0,,"
+            f"{{\\an5\\q0\\pos({w // 2},{int(h * 0.66)})\\fad(150,0)\\fs{pfs}\\alpha&H40&\\b0}}"
+            + "\\N".join(_escape(x) for x in pl) + "\n")
+
+
 def overlay_times(cfg: Config, duration: float, *, title: str | None = None,
                   beats: list[float] | None = None, badge: str | None = None,
-                  card: dict | None = None) -> dict:
+                  card: dict | None = None, hook_text: str | None = None,
+                  cta: str | None = None) -> dict:
     """Pure timing of the Shorts overlays, shared by build_ass and the sound mixer.
 
     Returns {hook_end, badge_end|None, card:(start, end)|None, end_card:float|None}.
@@ -438,10 +557,17 @@ def overlay_times(cfg: Config, duration: float, *, title: str | None = None,
     hook_s = float(cfg.get("video.hook_seconds", 1.6) or 0)
     end_card_on = bool(cfg.get("branding.end_card", True))
     dur = max(duration, 0.1)
+    tail = 4.5
+    if cta and str(cta).strip():
+        tail = float(cfg.get("branding.end_card_cta_max_seconds", 7.0) or 7.0)
     show_end_card = bool(end_card_on and beats and len(beats) >= 2 and 0 < beats[-1] < dur
-                         and dur - beats[-1] <= 4.5)
-    hook_end = min(hook_s, dur) if (title and hook_s > 0) else 0.0
-    badge_end = min(max(hook_s, 1.6), dur) if (badge and str(badge).strip()) else None
+                         and dur - beats[-1] <= tail)
+    hook_ts = _hook_text_seconds(cfg, hook_text)
+    if hook_ts > 0:
+        hook_end = min(hook_ts, dur)
+    else:
+        hook_end = min(hook_s, dur) if (title and hook_s > 0) else 0.0
+    badge_end = (min(max(hook_s, 1.6, hook_end), dur) if (badge and str(badge).strip()) else None)
     card_t = None
     if card and _card_rows(card):
         ev_limit = beats[-1] if show_end_card else dur  # type: ignore[index]
@@ -459,7 +585,8 @@ def overlay_times(cfg: Config, duration: float, *, title: str | None = None,
 def build_ass(chunks: list[Chunk], cfg: Config, title: str, handle: str, duration: float, *,
               words: list[Word] | None = None, keywords: list[str] | None = None,
               beats: list[float] | None = None, badge: str | None = None,
-              badge_color: str | None = None, card: dict | None = None) -> str:
+              badge_color: str | None = None, card: dict | None = None,
+              hook_text: str | None = None, cta: str | None = None, promise: str | None = None) -> str:
     w = int(cfg.get("video.width", 1080))
     h = int(cfg.get("video.height", 1920))
     font = cfg.get("captions.font", "DejaVu Sans")
@@ -491,12 +618,25 @@ def build_ass(chunks: list[Chunk], cfg: Config, title: str, handle: str, duratio
     dur = max(duration, 0.1)
     end_all = format_ass_time(dur)
     lines = [header]
+    badge_on = bool(badge and str(badge).strip())
 
-    ot = overlay_times(cfg, duration, title=title, beats=beats, badge=badge, card=card)
+    ot = overlay_times(cfg, duration, title=title, beats=beats, badge=badge, card=card,
+                       hook_text=hook_text, cta=cta)
     show_end_card = ot["end_card"] is not None
     title_start = ot["hook_end"]
     title_end = beats[-1] if show_end_card else dur  # type: ignore[index]
-    if title and hook_s > 0:
+    growth_hook = _hook_text_seconds(cfg, hook_text) > 0
+    hook_top = None
+    if growth_hook:
+        hfs, hlines, hcy = _hook_layout(w, h, str(hook_text), size, has_badge=bool(badge_on))
+        hook_top = hcy - len(hlines) * hfs * 1.2 / 2
+        lines.append(
+            f"Dialogue: 2,{format_ass_time(0)},{format_ass_time(title_start)},Hook,,0,0,0,,"
+            f"{{\\an5\\q0\\pos({w // 2},{hcy})\\fad(0,180)\\fs{hfs}"
+            f"\\fscx70\\fscy70\\t(0,220,\\fscx100\\fscy100)}}"
+            + "\\N".join(_escape(x) for x in hlines) + "\n"
+        )
+    elif title and hook_s > 0:
         he = format_ass_time(title_start)
         lines.append(
             f"Dialogue: 2,{format_ass_time(0)},{he},Hook,,0,0,0,,"
@@ -522,7 +662,12 @@ def build_ass(chunks: list[Chunk], cfg: Config, title: str, handle: str, duratio
     if events is None:
         events = _fit_events([(a, b, f"{{{pos}}}{_plain_text(t)}") for a, b, t in chunks], limit)
     lines.extend(events)
-    if show_end_card:
+    cta_s = str(cta).strip() if cta else ""
+    promise_s = str(promise).strip() if (promise and cfg.get("channel.promise_on_end_card", True)) else ""
+    if show_end_card and cta_s:
+        lines.extend(_cta_card_events(cta_s, handle, promise_s, accent, w, h, size, beats[-1],  # type: ignore[index]
+                                      end_all))
+    elif show_end_card:
         start = format_ass_time(beats[-1])  # type: ignore[index]
         lines.append(
             f"Dialogue: 2,{start},{end_all},Caption,,0,0,0,,"
@@ -531,10 +676,12 @@ def build_ass(chunks: list[Chunk], cfg: Config, title: str, handle: str, duratio
             + (f"\\N{{\\c&H00FFFFFF&\\fscx120\\fscy120}}{_escape(handle)}" if handle else "")
             + "\n"
         )
+        if promise_s:
+            lines.append(_promise_event(promise_s, w, h, size, start, end_all))
     if ot["badge_end"] is not None:
         b_end = ot["badge_end"]
         lines.extend(_badge_events(str(badge), badge_color or cfg.get("breaking.badge_color", "#FF3B30"),
-                                   w, h, title or "", int(size * 1.15), b_end))
+                                   w, h, title or "", int(size * 1.15), b_end, hook_top=hook_top))
     if card_rows and ot["card"] is not None:
         c_start, c_end = ot["card"]
         per_line = max(4, int((w - 140) / (int(size * 0.62) * 0.74)))
@@ -554,11 +701,13 @@ def build_ass(chunks: list[Chunk], cfg: Config, title: str, handle: str, duratio
 def write_ass(chunks: list[Chunk], cfg: Config, title: str, handle: str, duration: float,
               out_path: Path | str, *, words: list[Word] | None = None,
               keywords: list[str] | None = None, beats: list[float] | None = None,
-              badge: str | None = None, badge_color: str | None = None, card: dict | None = None) -> Path:
+              badge: str | None = None, badge_color: str | None = None, card: dict | None = None,
+              hook_text: str | None = None, cta: str | None = None, promise: str | None = None) -> Path:
     out = Path(out_path)
     out.write_text(
         build_ass(chunks, cfg, title, handle, duration, words=words, keywords=keywords, beats=beats,
-                  badge=badge, badge_color=badge_color, card=card),
+                  badge=badge, badge_color=badge_color, card=card, hook_text=hook_text, cta=cta,
+                  promise=promise),
         encoding="utf-8",
     )
     return out

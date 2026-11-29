@@ -69,7 +69,21 @@ def _describe(v: dict) -> dict:
         data = {}
     script = str(data.get("script") or "")
     first = script.strip().split("\n\n")[0].strip() if script.strip() else ""
+    def _int(x):
+        try:
+            return int(x) if x is not None and x != "" else None
+        except (TypeError, ValueError):
+            return None
+
+    consumer = _int(v.get("consumer_score"))
+    if consumer is None:
+        consumer = _int(data.get("consumer_score"))
+    episode = _int(v.get("episode"))
+    if episode is None:
+        episode = _int(data.get("episode"))
     return {
+        "consumer_score": consumer,
+        "episode": episode,
         "title": str(data.get("youtube_title") or data.get("on_screen_title") or "")[:100],
         "hook": first[:160],
         "series": v.get("series") or "",
@@ -78,11 +92,17 @@ def _describe(v: dict) -> dict:
     }
 
 
+def _na(x):
+    return "?" if x is None else x
+
+
 def build_prompt(top: list[dict], bottom: list[dict]) -> list[dict]:
     def fmt(rows):
         return "\n".join(
-            "- views=%s retention=%s%% | title: %s | hook: %s | series: %s | kind: %s | words: %s" % (
-                r["views"], r.get("pct", "?"), r["title"], r["hook"], r["series"] or "none", r["kind"], r["words"])
+            "- views=%s retention=%s%% | title: %s | hook: %s | series: %s | kind: %s | words: %s"
+            " | consumer=%s | ep=%s | subs=%s" % (
+                r["views"], r.get("pct", "?"), r["title"], r["hook"], r["series"] or "none", r["kind"], r["words"],
+                _na(r.get("consumer_score")), _na(r.get("episode")), _na(r.get("subs")))
             for r in rows)
     system = ("You analyse short-form video performance for a cybersecurity news channel. Compare the best "
               "and worst videos and infer what writing patterns (hook style, length, topic, series) seem to "
@@ -130,6 +150,29 @@ def build_report(cfg, vids: list[dict], learnings: str) -> str:
     for v in sorted(vids, key=lambda x: x["views"], reverse=True)[:3]:
         pct = ("%.0f%% retained" % v["pct"]) if v.get("pct") else "retention n/a"
         lines.append("%s views | %s | %s" % (f"{v['views']:,}", e(pct), e(v["title"] or v["id"])))
+    by_series: dict[str, list[dict]] = {}
+    for v in vids:
+        if v.get("series"):
+            by_series.setdefault(v["series"], []).append(v)
+    if by_series:
+        lines += ["", "<b>By series</b>"]
+        for name, vs in sorted(by_series.items(), key=lambda kv: -sum(x["views"] for x in kv[1]))[:6]:
+            tv = sum(x["views"] for x in vs)
+            ts = [x["subs"] for x in vs if x.get("subs") is not None]
+            subs = ("%.1f subs/1k views" % (sum(ts) * 1000.0 / tv)) if ts and tv else "subs n/a"
+            lines.append("%s (%d): avg %s views | %s" % (e(name[:40]), len(vs), f"{tv / len(vs):,.0f}", subs))
+    scored = [v for v in vids if v.get("consumer_score") is not None]
+    hi = [v for v in scored if v["consumer_score"] >= 7]
+    lo = [v for v in scored if v["consumer_score"] < 7]
+    if hi or lo:
+        lines += ["", "<b>Consumer ≥7 vs &lt;7</b>"]
+        for label, grp in (("≥7", hi), ("&lt;7", lo)):
+            if not grp:
+                continue
+            pcts = [x["pct"] for x in grp if x.get("pct")]
+            ret = ("%.0f%%" % (sum(pcts) / len(pcts))) if pcts else "n/a"
+            lines.append("%s (%d): avg %s views | avg retention %s" % (
+                label, len(grp), f"{sum(x['views'] for x in grp) / len(grp):,.0f}", ret))
     if learnings:
         lines += ["", "<b>Learnings</b>", e(learnings)]
     return "\n".join(lines)[:4000]
@@ -191,7 +234,7 @@ def _run(cfg, telegram: bool) -> dict | None:
                                   avg_view_pct=a.get("avg_view_pct"), avg_view_sec=a.get("avg_view_sec"))
             d = _describe(r)
             d.update(id=r["youtube_id"], views=st["views"], likes=st["likes"], comments=st["comments"],
-                     pct=a.get("avg_view_pct"))
+                     pct=a.get("avg_view_pct"), subs=a.get("subs_gained"))
             d["recap"] = (r.get("kind") or "regular") == "recap"
             vids.append(d)
     finally:

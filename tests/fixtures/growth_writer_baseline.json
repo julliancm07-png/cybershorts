@@ -1,0 +1,74 @@
+{
+ "fact": [
+  "You are a strict fact-checker for a short IT/security news video.\nList each claim in the script, on_screen_title, description or alternative opening hooks that the source does not support. Rephrasing, simplification and summary are supported; only flag facts (numbers, names, versions, dates, who/what is affected, exploitation status) that the source does not state or that it contradicts. Ignore tone, the hook's framing and the sign-off (the sign-off is: \"Follow for daily cyber news.\"; ignore it entirely).\n\nSOURCE:\nFlaw CVE-2026-1234 exploited\nS\n\nLong article text.\n\nVIDEO TEXT:\non_screen_title: T\nscript: A.\n\nFollow for daily cyber news.\ndescription: D\n\nReturn JSON only: {\"issues\": [\"short description of each unsupported claim\", ...]} with at most 5 issues, each under 140 characters. Use an empty list if everything is supported."
+ ],
+ "pick": {
+  "prompts": [
+   [
+    "You are the editor of a short-form IT and cybersecurity news channel for IT professionals.\nPick the ONE story that is most significant and actionable for IT pros. Avoid stories that repeat the topic of recently covered ones.\n\nRecently covered:\n- old a\n- old b\n\nCandidates:\n0. [A] One\n1. [B] Two\n2. [] Three\n\nRespond with JSON only: {\"index\": <number>}"
+   ]
+  ],
+  "ret": 1
+ },
+ "write": [
+  {
+   "prompts": [
+    "You write the narration for 30-45 second vertical news videos about IT and security, read aloud by a text-to-speech voice. Write for the ear, the way a sharp friend who works in IT would explain the story over coffee: conversational, confident, never stiff.\nFacts: use ONLY what is in the provided title, summary and article text. Never invent details, numbers, names, CVE ids, dates or attributions. If something is unknown, leave it out. Write in your own words; never copy sentences from the article.",
+    "Story title: Phone flaw\nSource: Src\nURL: http://x/a\nSummary: Sum\n\nHow the narration must sound:\n- Open with a hook a viewer can't scroll past: the stakes in plain words, not the headline.\n- Short sentences, mostly under 15 words. One idea per sentence. Use contractions. Vary the rhythm: mix a few very short sentences with medium ones.\n- Write it in 3 to 5 beats, one per paragraph, separated by a blank line: hook, what happened, why it matters, what to do, sign-off. The voice pauses between beats.\n- Use commas and em dashes where a speaker would breathe. No ellipses.\n- Then: what happened, who's affected, and what to do about it, as a natural flow, not a list. Use spoken transitions like 'Here's the thing', 'So what do you do?'.\n- No headline-speak, no stacked nouns ('critical unauthenticated remote code execution flaw'), no filler ('In today's news', 'It's worth noting').\n- Written to be spoken by a robot voice: no parentheses, slashes, symbols or URLs. Write numbers the way people say them. Spell out uncommon acronyms ('remote code execution', not 'RCE'); common ones like VPN or AI are fine. Don't read CVE ids or version strings aloud; put them in the description instead.\n- 65-95 words, ending with exactly: \"Follow for daily cyber news.\"\n\nReturn JSON only with these keys:\n- \"on_screen_title\": punchy headline for the top of the video, max 42 characters\n- \"script\": the narration\n- \"youtube_title\": max 95 characters, ending with \" #Shorts\"\n- \"description\": 2-3 sentences (include any CVE ids or versions here), then \"Source: <url>\", then a line of hashtags\n- \"hashtags\": list of 3-6 tags without the # symbol\n- \"pexels_query\": 2-4 word generic visual search query (e.g. \"server room\")\n- \"broll_queries\": one stock-video search query per paragraph of the script, in order, 2-4 words each: a concrete, filmable scene that matches what that paragraph is about (e.g. \"hospital hallway\", \"phone text message\", \"credit card payment\", \"office laptop typing\", \"car dashboard\", \"server room\", \"padlock keyboard\"). No brand names, logos, real people, violence or text on screen\n- \"keywords\": 3-6 short words or phrases copied from your script (product, threat, action) to emphasise on screen, each max 24 characters\n- \"alt_hooks\": list of 2 different opening hooks for the same story, each one paragraph of at most 20 words, same facts as the script, written to replace the script's first paragraph\n- \"first_comment\": a question to pin as the first comment, max 150 characters, ending with \"?\", no URLs, no hashtags\n"
+   ],
+   "result": {
+    "broll_queries": [],
+    "description": "Source: http://x/a\n#a #b #cybersecurity",
+    "first_comment": "Did you patch?",
+    "hashtags": [
+     "a",
+     "b",
+     "cybersecurity"
+    ],
+    "hooks": [
+     "Hook here.",
+     "Alt one."
+    ],
+    "keywords": [
+     "flaw"
+    ],
+    "on_screen_title": "Big flaw hits",
+    "pexels_query": "technology",
+    "script": "Hook here.\n\nBody text.\n\nMore body.\n\nFollow for daily cyber news.",
+    "youtube_title": "Big flaw hits #Shorts"
+   }
+  },
+  {
+   "prompts": [
+    "You write the narration for 30-45 second vertical news videos about IT and security, read aloud by a text-to-speech voice. Write for the ear, the way a sharp friend who works in IT would explain the story over coffee: conversational, confident, never stiff.\nFacts: use ONLY what is in the provided title, summary and article text. Never invent details, numbers, names, CVE ids, dates or attributions. If something is unknown, leave it out. Write in your own words; never copy sentences from the article.",
+    "Story title: Flaw CVE-2026-1234 exploited\nSource: Src2\nURL: http://x/b\nSummary: S\n\nArticle text (for facts and specifics; pick the 2-3 that matter most to viewers):\nLong article text.\n\nHow the narration must sound:\n- Open with a hook a viewer can't scroll past: the stakes in plain words, not the headline.\n- Short sentences, mostly under 15 words. One idea per sentence. Use contractions. Vary the rhythm: mix a few very short sentences with medium ones.\n- Write it in 3 to 5 beats, one per paragraph, separated by a blank line: hook, what happened, why it matters, what to do, sign-off. The voice pauses between beats.\n- Use commas and em dashes where a speaker would breathe. No ellipses.\n- Then: what happened, who's affected, and what to do about it, as a natural flow, not a list. Use spoken transitions like 'Here's the thing', 'So what do you do?'.\n- No headline-speak, no stacked nouns ('critical unauthenticated remote code execution flaw'), no filler ('In today's news', 'It's worth noting').\n- Written to be spoken by a robot voice: no parentheses, slashes, symbols or URLs. Write numbers the way people say them. Spell out uncommon acronyms ('remote code execution', not 'RCE'); common ones like VPN or AI are fine. Don't read CVE ids or version strings aloud; put them in the description instead.\n- 65-95 words, ending with exactly: \"Follow for daily cyber news.\"\n- This is breaking news that just happened: open with what is happening right now and why it can't wait.\n\nThis channel runs recurring series. If the story clearly fits one, set the \"series\" key to its exact name and follow its guidance; otherwise leave it empty.\n- \"Patch This Now\": fits when the story is about patch. If you pick it: Name the fix.\n\nReturn JSON only with these keys:\n- \"on_screen_title\": punchy headline for the top of the video, max 42 characters\n- \"script\": the narration\n- \"youtube_title\": max 95 characters, ending with \" #Shorts\"\n- \"description\": 2-3 sentences (include any CVE ids or versions here), then \"Source: <url>\", then a line of hashtags\n- \"hashtags\": list of 3-6 tags without the # symbol\n- \"pexels_query\": 2-4 word generic visual search query (e.g. \"server room\")\n- \"broll_queries\": one stock-video search query per paragraph of the script, in order, 2-4 words each: a concrete, filmable scene that matches what that paragraph is about (e.g. \"hospital hallway\", \"phone text message\", \"credit card payment\", \"office laptop typing\", \"car dashboard\", \"server room\", \"padlock keyboard\"). No brand names, logos, real people, violence or text on screen\n- \"keywords\": 3-6 short words or phrases copied from your script (product, threat, action) to emphasise on screen, each max 24 characters\n- \"alt_hooks\": list of 2 different opening hooks for the same story, each one paragraph of at most 20 words, same facts as the script, written to replace the script's first paragraph\n- \"series\": the exact name of the series this story fits, or \"\" if none fits\n- \"first_comment\": a question to pin as the first comment, max 150 characters, ending with \"?\", no URLs, no hashtags\n- \"data_card\": {\"cve_id\": \"CVE-YYYY-NNNN\", \"cvss\": number or null, \"severity\": string or null, \"products\": [up to 2 product names], \"exploited\": true/false/null, \"patch_available\": true/false/null}, using ONLY facts stated in the source; null for anything not stated\n"
+   ],
+   "result": {
+    "broll_queries": [],
+    "data_card": {
+     "cve_id": "CVE-2026-1234"
+    },
+    "description": "Source: http://x/b\n#PatchThisNow #a #b #cybersecurity",
+    "first_comment": "Did you patch?",
+    "hashtags": [
+     "PatchThisNow",
+     "a",
+     "b",
+     "cybersecurity"
+    ],
+    "hooks": [
+     "Hook here.",
+     "Alt one."
+    ],
+    "keywords": [
+     "flaw"
+    ],
+    "on_screen_title": "Big flaw hits",
+    "pexels_query": "technology",
+    "script": "Hook here.\n\nBody text.\n\nMore body.\n\nFollow for daily cyber news.",
+    "series": "Patch This Now",
+    "youtube_title": "Big flaw hits #Shorts"
+   }
+  }
+ ]
+}

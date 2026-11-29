@@ -108,6 +108,39 @@ NEWSROOM_KEYS = [
 ]
 
 
+# Every growth key (consumer-first picking, promise, CTAs, hook text, numbered series, subscribers), as dotted paths.
+GROWTH_KEYS = [
+    "channel.promise",
+    "channel.promise_in_metadata",
+    "channel.promise_on_end_card",
+    "channel.cta",
+    "channel.cta_max_chars",
+    "channel.ctas",
+    "news.audience",
+    "news.consumer_weight",
+    "news.relevance_model",
+    "news.pick_pool",
+    "news.min_consumer_score",
+    "news.big_story_floor",
+    "llm.consumer_angle",
+    "captions.hook_text",
+    "captions.hook_text_seconds",
+    "captions.hook_text_max_words",
+    "branding.end_card_cta_max_seconds",
+    "series.episodes",
+    "series.stale_hours",
+    "series.badge_format",
+    "series.title_format",
+    "series.caption_format",
+    "series.default.enabled",
+    "series.default.name",
+    "series.default.hashtag",
+    "series.default.badge",
+    "series.default.breaking",
+    "analytics.subscribers",
+]
+
+
 # Every sound.* key (ElevenLabs sound kit) plus music.prefer_kit, as dotted paths. Each must exist in DEFAULTS and in the example YAML.
 SOUND_KEYS = [
     "sound.enabled",
@@ -211,6 +244,13 @@ class ConfigParityTests(unittest.TestCase):
                 _get(config.DEFAULTS, dotted)
                 _get(example, dotted)
 
+    def test_growth_keys_exist_in_defaults_and_example(self):
+        example = self._example()
+        for dotted in GROWTH_KEYS:
+            with self.subTest(key=dotted):
+                _get(config.DEFAULTS, dotted)
+                _get(example, dotted)
+
     def test_sound_keys_exist_in_defaults_and_example(self):
         example = self._example()
         for dotted in SOUND_KEYS:
@@ -223,7 +263,7 @@ class ConfigParityTests(unittest.TestCase):
         cfg = config.load()
         diffs = _diff(config.DEFAULTS, cfg.raw)
         self.assertEqual(diffs, [], "empty config.yaml did not yield DEFAULTS:\n" + "\n".join(diffs))
-        for dotted in V3_KEYS + SOUND_KEYS + NEWSROOM_KEYS:
+        for dotted in V3_KEYS + SOUND_KEYS + NEWSROOM_KEYS + GROWTH_KEYS:
             with self.subTest(key=dotted):
                 _get(cfg.raw, dotted)
 

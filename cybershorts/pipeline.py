@@ -11,7 +11,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import db, news, writer
+from . import db, growth, news, writer
 from .config import Config
 from .cvedata import CVE_RE
 
@@ -89,6 +89,8 @@ def _first_sentence(text: str) -> str:
 
 
 def tiktok_caption(data: dict) -> str:
+    if str(data.get("tiktok_caption") or "").strip():  # composed at render (promise, episode)
+        return str(data["tiktok_caption"])
     tags = " ".join(f"#{t}" for t in data.get("hashtags", []))
     return f"{_first_sentence(data.get('description', ''))} {tags}".strip()
 
@@ -129,8 +131,14 @@ def _alt_hook_numbers(data: dict) -> list[int]:
 
 
 def _telegram_caption(data: dict, story_url: str, draft_id: int) -> str:
-    """HTML-escaped caption, <= 1024 chars. Trim order: script preview, alt hooks,
-    TikTok caption, fact-check issues."""
+    """HTML-escaped caption, <= 1024 chars (see _telegram_caption_parts)."""
+    return _telegram_caption_parts(data, story_url, draft_id)[0]
+
+
+def _telegram_caption_parts(data: dict, story_url: str, draft_id: int) -> tuple[str, str]:
+    """(caption, follow_up). The caption is HTML-escaped, <= 1024 chars. Trim order: script preview,
+    alt hooks, fact-check issues. The copyable TikTok caption is never cut: when it cannot fit,
+    it moves out of the caption into `follow_up` (a message of its own); else follow_up is ''."""
     title = data.get("on_screen_title", "")
     script = data.get("script", "")
     full_preview = script if len(script) <= 300 else script[:299].rstrip() + "…"
@@ -141,8 +149,16 @@ def _telegram_caption(data: dict, story_url: str, draft_id: int) -> str:
     header = [f"Draft #{draft_id}"]
     if data.get("breaking"):
         header.append("🚨 BREAKING")
-    if data.get("series"):
-        header.append(f"📺 {data['series']}")
+    if data.get("episode_label") or data.get("series"):
+        header.append(f"📺 {data.get('episode_label') or data['series']}")
+    score = data.get("consumer_score")
+    if isinstance(score, int) and not isinstance(score, bool):
+        affects = " ".join(str(data.get("affects") or "").split())
+        header.append(f"👥 {affects} · {score}/10" if affects else f"👥 {score}/10")
+    if data.get("hook_text"):
+        header.append(f"🪧 {data['hook_text']}")
+    if data.get("cta"):
+        header.append(f"📣 {data['cta']}")
 
     def alt_block(alt_len: int) -> str:
         if alt_len <= 0 or not alt_nums:
@@ -155,7 +171,9 @@ def _telegram_caption(data: dict, story_url: str, draft_id: int) -> str:
             parts.append(f"{n}) {h}")
         return "🪝 Alt hooks: " + " ".join(parts)
 
-    def build(prev_len: int, alt_len: int, tt_len: int, max_issues: int) -> str:
+    n_issues = len([i for i in ((fc or {}).get("issues") or []) if str(i).strip()]) if isinstance(fc, dict) else 0
+
+    def build(prev_len: int, alt_len: int, max_issues: int, with_tt: bool = True) -> str:
         preview = full_preview
         if len(preview) > prev_len:
             preview = preview[:prev_len].rstrip() + "…" if prev_len > 0 else ""
@@ -165,28 +183,38 @@ def _telegram_caption(data: dict, story_url: str, draft_id: int) -> str:
         alt = alt_block(alt_len)
         if alt:
             blocks.append(html.escape(alt))
-        fcl = _fact_check_lines(fc, max_issues)
+        if max_issues <= 0 and n_issues and not (isinstance(fc, dict) and fc.get("skipped")):
+            fcl = [f"⚠️ Fact-check: {n_issues} issue(s) found (not shown)"]
+        else:
+            fcl = _fact_check_lines(fc, max_issues)
         if fcl:
             blocks.append("\n".join(html.escape(x) for x in fcl))
         blocks.append(html.escape(story_url))
-        blocks.append("TikTok caption (tap to copy): <code>" + html.escape(tt[:tt_len]) + "</code>")
+        if with_tt:
+            blocks.append("TikTok caption (tap to copy): <code>" + html.escape(tt) + "</code>")
+        else:
+            blocks.append("TikTok caption: in the next message")
         return "\n\n".join(blocks)
 
-    prev_len, alt_len, tt_len, max_issues = len(full_preview), 90, len(tt), 5
-    cap = build(prev_len, alt_len, tt_len, max_issues)
-    while len(cap) > 1024 and prev_len > 0:  # trim the script preview first
-        prev_len = max(0, prev_len - 40)
-        cap = build(prev_len, alt_len, tt_len, max_issues)
-    while len(cap) > 1024 and alt_len > 0:  # then the alt hooks
-        alt_len = alt_len - 20 if alt_len > 30 else 0
-        cap = build(prev_len, alt_len, tt_len, max_issues)
-    while len(cap) > 1024 and tt_len > 0:
-        tt_len = max(0, tt_len - 40)
-        cap = build(prev_len, alt_len, tt_len, max_issues)
-    while len(cap) > 1024 and max_issues > 0:
-        max_issues -= 1
-        cap = build(prev_len, alt_len, tt_len, max_issues)
-    return cap[:1024]
+    def fit(with_tt: bool) -> str:
+        prev_len, alt_len, max_issues = len(full_preview), 90, 5
+        cap = build(prev_len, alt_len, max_issues, with_tt)
+        while len(cap) > 1024 and prev_len > 0:  # trim the script preview first
+            prev_len = max(0, prev_len - 40)
+            cap = build(prev_len, alt_len, max_issues, with_tt)
+        while len(cap) > 1024 and alt_len > 0:  # then the alt hooks
+            alt_len = alt_len - 20 if alt_len > 30 else 0
+            cap = build(prev_len, alt_len, max_issues, with_tt)
+        while len(cap) > 1024 and max_issues > 0:  # then the fact-check issues
+            max_issues -= 1
+            cap = build(prev_len, alt_len, max_issues, with_tt)
+        return cap
+
+    cap = fit(True)
+    if len(cap) <= 1024:
+        return cap, ""
+    follow = ("TikTok caption (tap to copy): <code>" + html.escape(tt) + "</code>") if tt else ""
+    return fit(bool(not follow))[:1024], follow
 
 
 def _draft_data(row) -> dict:
@@ -288,6 +316,12 @@ def make_draft(cfg: Config) -> int | None:
             if not candidates:
                 log.info("No new candidate stories")
                 return None
+            if str(cfg.get("news.audience", "consumer") or "consumer").lower() != "pro":
+                try:
+                    candidates = news.rank_candidates(cfg, conn, candidates)
+                except Exception as e:  # noqa: BLE001 - ranking is an aid; fall back to newest-first
+                    log.warning("Candidate ranking skipped: %s", _short_error(cfg, e))
+                candidates = candidates[:max(1, int(cfg.get("news.pick_pool", 8) or 8))]
             idx = writer.pick_story(cfg, candidates, db.recent_used_titles(conn, 10))
             story = candidates[idx]
             log.info("Picked story: %s", story["title"])
@@ -319,6 +353,12 @@ def make_draft_for_story(cfg: Config, story: dict, *, kind: str = "regular", kev
                 kwargs["series_options"] = options
             if breaking:
                 kwargs["breaking"] = True
+            dseries = growth.default_series(cfg, breaking)
+            if dseries:
+                kwargs["default_series"] = dseries
+            last_cta = db.kv_get(conn, "last_cta")
+            if last_cta:
+                kwargs["last_cta"] = last_cta
             data = writer.write_script(cfg, story, **kwargs)
             hooks = data.get("hooks") or []
             if len(hooks) > 1:
@@ -344,11 +384,26 @@ def make_draft_for_story(cfg: Config, story: dict, *, kind: str = "regular", kev
         if breaking:
             data["breaking"] = True
             data["youtube_title"] = _prefix_title(cfg, data["youtube_title"])
+        if isinstance(story.get("consumer_score"), int) and not isinstance(story.get("consumer_score"), bool):
+            data["consumer_score"] = story["consumer_score"]
+            if story.get("affects"):
+                data["affects"] = " ".join(str(story["affects"]).split())
+        promise = " ".join(str(cfg.get("channel.promise", "") or "").split())
+        if promise:
+            data["promise"] = promise
+        if cfg.get("series.episodes", True) or (promise and cfg.get("channel.promise_in_metadata", True)):
+            # frozen inputs for render-time composition (episode number is assigned at render)
+            data["youtube_title_base"] = data["youtube_title"]
+            data["description_base"] = data["description"]
         mode = cfg.get("voice.mode", "tts")
         status = "awaiting_voice" if mode == "record" else "rendered"
         draft_id = db.create_draft(conn, story["url"], status, json.dumps(data),
                                    kind=kind, series=data.get("series") or None)
         db.mark_used(conn, story["url"])
+        if data.get("consumer_score") is not None:
+            db.update_draft(conn, draft_id, consumer_score=data["consumer_score"])
+        if data.get("cta"):
+            db.kv_set(conn, "last_cta", data["cta"])
         # only the CVEs this draft is about: card, KEV, title, generated description (not roundup mentions)
         cve_src = "\n".join([story.get("title") or "", str(data.get("description") or "")])
         found = [c.upper() for c in CVE_RE.findall(cve_src)]
@@ -431,6 +486,8 @@ def swap_hook(cfg: Config, draft_id: int, n: int) -> Path | str:
     if data.get("voice_script"):
         data["voice_script"] = _replace_first_paragraph(data["voice_script"], hook)
     data["hook_index"] = n - 1
+    if data.get("hook_text") and writer.hook_overlaps_opening(data["hook_text"], data["script"]):
+        data.pop("hook_text", None)  # it would now just echo the new opening
 
     import shutil
 
@@ -537,12 +594,24 @@ def _overlay_kwargs(cfg: Config, data: dict) -> dict:
         extra["badge"] = str(cfg.get("breaking.badge", "BREAKING") or "BREAKING")
         extra["badge_color"] = cfg.get("breaking.badge_color", "#FF3B30")
     elif data.get("series"):
-        for item in _series_items(cfg):
-            if str(item["name"]).lower() == str(data["series"]).lower() and item.get("badge"):
-                extra["badge"] = str(item["badge"])
-                break
+        item = growth.series_item(cfg, data["series"])
+        numbered = data.get("episode") is not None and growth.numbered_allowed(cfg, data)
+        if numbered and item and item.get("badge"):
+            extra["badge"] = growth.badge_text(cfg, item, data["episode"])
+        else:
+            for it in _series_items(cfg):
+                if str(it["name"]).lower() == str(data["series"]).lower() and it.get("badge"):
+                    extra["badge"] = str(it["badge"])
+                    break
     if cfg.get("data_card.enabled", True) and data.get("data_card"):
         extra["card"] = data["data_card"]
+    # growth overlays: only from fields written at creation, switches re-checked now
+    if cfg.get("captions.hook_text", True) and str(data.get("hook_text") or "").strip():
+        extra["hook_text"] = str(data["hook_text"])
+    if cfg.get("channel.cta", True) and str(data.get("cta") or "").strip():
+        extra["cta"] = str(data["cta"])
+    if str(cfg.get("channel.promise", "") or "").strip() and str(data.get("promise") or "").strip():
+        extra["promise"] = str(data["promise"])
     return extra
 
 
@@ -599,6 +668,14 @@ def press_hook(cfg: Config, tg, draft_id: int, hook_n: int, message_id, lock_tim
     return f"Hook {hook_n} applied to draft {draft_id}; the new preview is below."
 
 
+def _unnumbered(data: dict) -> dict:
+    """`data` without episode fields (and the title/caption/description built from them)."""
+    out = dict(data)
+    for k in ("episode", "episode_label"):
+        out.pop(k, None)
+    return out
+
+
 def render_draft(cfg: Config, draft_id: int, fail_on_error: bool = True) -> Path:
     conn = db.connect(cfg)
     try:
@@ -611,6 +688,23 @@ def render_draft(cfg: Config, draft_id: int, fail_on_error: bool = True) -> Path
         from . import captions, render
 
         data = _draft_data(row)
+        conn = db.connect(cfg)
+        try:
+            try:
+                new_data = growth.apply_episode(cfg, conn, draft_id, data)
+                if new_data != data:
+                    db.update_draft(conn, draft_id, data_json=json.dumps(new_data))
+                    data = new_data
+            except Exception as e:  # noqa: BLE001 - never fail a render over numbering
+                log.warning("Draft %s: episode numbering failed (%s); rendering unnumbered",
+                            draft_id, type(e).__name__)
+                try:
+                    conn.rollback()
+                except Exception:  # noqa: BLE001
+                    pass
+                data = _unnumbered(data)
+        finally:
+            conn.close()
         if not row["audio_path"] or not Path(row["audio_path"]).exists():
             raise RuntimeError("Draft has no audio file")
         wav = Path(row["audio_path"])
@@ -672,6 +766,7 @@ def render_draft(cfg: Config, draft_id: int, fail_on_error: bool = True) -> Path
         preview = with_music or out  # Telegram shows what YouTube will get
 
         caption = _telegram_caption(data, row["story_url"], draft_id)
+        tt_follow = _telegram_caption_parts(data, row["story_url"], draft_id)[1]
         if with_music:
             note = "\n" + html.escape(f"🎵 {track}" + ("" if cfg.get("music.on_tiktok", False)
                                                        else " (YouTube only; add a TikTok sound in the app)"), quote=False)
@@ -690,6 +785,11 @@ def render_draft(cfg: Config, draft_id: int, fail_on_error: bool = True) -> Path
                     f"Server path: {preview}", quote=False), kb)
         else:
             resp = tg.send_video(str(preview), caption, kb)
+        if tt_follow:  # the copyable TikTok caption did not fit the video caption
+            try:
+                tg.send_message(tt_follow)
+            except Exception as e:  # noqa: BLE001
+                log.warning("TikTok caption follow-up failed: %s", type(e).__name__)
         msg_id = None
         if isinstance(resp, dict):
             msg_id = (resp.get("result") or resp).get("message_id")
@@ -784,6 +884,9 @@ def publish(cfg: Config, draft_id: int, targets: set[str]) -> str:
             _save_fields(cfg, draft_id, youtube_id=vid)
             ok.append("yt")
             lines.append(f"YouTube: https://youtube.com/shorts/{vid}")
+            warn = _episode_warning(cfg, draft_id, data)
+            if warn:
+                lines.append(warn)
             note = _first_comment(cfg, draft_id, vid, data)
             if note:
                 lines.append(note)
@@ -818,6 +921,25 @@ def publish(cfg: Config, draft_id: int, targets: set[str]) -> str:
     finally:
         conn.close()
     return f"Draft {draft_id}: {status}\n" + "\n".join(lines)
+
+
+def _episode_warning(cfg: Config, draft_id: int, data: dict) -> str:
+    """Warning line if a fresh episode calculation no longer matches the number baked into the video."""
+    try:
+        have = data.get("episode")
+        if have is None or not growth.numbered_allowed(cfg, data):
+            return ""
+        conn = db.connect(cfg)
+        try:
+            now = growth.peek_episode(conn, draft_id, str(data.get("series")), cfg)
+        finally:
+            conn.close()
+        if now != have:
+            log.warning("Draft %s: episode would now be #%s but the video says #%s", draft_id, now, have)
+            return f"⚠️ Episode number changed since render: the video says #{have}, now it would be #{now}."
+    except Exception as e:  # noqa: BLE001 - never affects publishing
+        log.warning("Episode check skipped: %s", type(e).__name__)
+    return ""
 
 
 def _first_comment(cfg: Config, draft_id: int, vid: str, data: dict) -> str:

@@ -10,7 +10,18 @@ from typing import Any
 log = logging.getLogger("cybershorts")
 
 DEFAULTS: dict[str, Any] = {
-    "channel": {"name": "Cyber Shorts", "handle": "@yourhandle", "sign_off": "Follow for daily cyber news."},
+    "channel": {
+        "name": "Cyber Shorts", "handle": "@yourhandle", "sign_off": "Follow for daily cyber news.",
+        "promise": "Cyber news that actually affects you, in under a minute.", "promise_in_metadata": True,
+        "promise_on_end_card": True, "cta": True, "cta_max_chars": 80,
+        "ctas": [
+            "Follow so you hear about the next one before your bank texts you.",
+            "Follow so the next scam doesn't catch you off guard.",
+            "Follow for the cyber news that actually hits your phone.",
+            "Follow and you'll know what to update before it matters.",
+            "Follow so you're never the last to hear about a breach.",
+        ],
+    },
     "feeds": [
         {"name": "BleepingComputer", "url": "https://www.bleepingcomputer.com/feed/"},
         {"name": "The Hacker News", "url": "https://feeds.feedburner.com/TheHackersNews"},
@@ -19,8 +30,12 @@ DEFAULTS: dict[str, Any] = {
         {"name": "Dark Reading", "url": "https://www.darkreading.com/rss.xml"},
         {"name": "CISA", "url": "https://www.cisa.gov/cybersecurity-advisories/all.xml"},
     ],
-    "news": {"max_age_hours": 36, "max_candidates": 25, "fetch_full_text": True, "max_article_chars": 6000},
-    "llm": {"model": "anthropic/claude-haiku-4.5", "temperature": 0.6, "target_words": [65, 95], "style_notes": "", "provider": {"sort": "price"}, "fact_check": True, "fact_check_model": "", "hooks": 3, "hook_model": ""},
+    "news": {
+        "max_age_hours": 36, "max_candidates": 25, "fetch_full_text": True, "max_article_chars": 6000,
+        "audience": "consumer", "consumer_weight": 0.7, "relevance_model": "", "pick_pool": 8,
+        "min_consumer_score": 3, "big_story_floor": 7,
+    },
+    "llm": {"model": "anthropic/claude-haiku-4.5", "temperature": 0.6, "target_words": [65, 95], "style_notes": "", "provider": {"sort": "price"}, "fact_check": True, "fact_check_model": "", "hooks": 3, "hook_model": "", "consumer_angle": True},
     "voice": {
         "mode": "tts",
         "engine": "kokoro",
@@ -49,7 +64,8 @@ DEFAULTS: dict[str, Any] = {
         "polish": True,
         "pronunciations": {"CISA": "Sisa", "SQL": "sequel", "SaaS": "sass", "macOS": "mac O S", "iOS": "eye O S", "2FA": "two factor", "MFA": "M F A", "NIST": "nist", "OAuth": "oh auth", "SSO": "S S O", "DDoS": "D DOS", "LLM": "L L M", "LLMs": "L L Ms", "APT": "A P T"},
     },
-    "captions": {"whisper_model": "base.en", "words_per_chunk": 3, "font": "DejaVu Sans", "font_size": 92, "style": "karaoke"},
+    "captions": {"whisper_model": "base.en", "words_per_chunk": 3, "font": "DejaVu Sans", "font_size": 92, "style": "karaoke",
+                 "hook_text": True, "hook_text_seconds": 2.5, "hook_text_max_words": 7},
     "video": {"width": 1080, "height": 1920, "fps": 30, "crf": 23, "preset": "veryfast", "darken": 0.35, "hook_seconds": 1.6},
     "branding": {
         "accent": "#3DDCFF",
@@ -59,6 +75,7 @@ DEFAULTS: dict[str, Any] = {
         "watermark_opacity": 0.85,
         "progress_bar": True,
         "end_card": True,
+        "end_card_cta_max_seconds": 7.0,
     },
     "broll": {
         "provider": "pixabay",
@@ -128,6 +145,12 @@ DEFAULTS: dict[str, Any] = {
     "backup": {"keep": 8, "telegram": True, "max_telegram_mb": 45},
     "series": {
         "enabled": True,
+        "episodes": True,
+        "stale_hours": 48,
+        "badge_format": "{badge} #{n}",
+        "title_format": "{title} | {series} #{n}",
+        "caption_format": "{series} #{n}",
+        "default": {"enabled": True, "name": "Daily Cyber Brief", "hashtag": "DailyCyberBrief", "badge": "DAILY CYBER BRIEF", "breaking": False},
         "items": [
             {
                 "name": "Patch This Now", "hashtag": "PatchThisNow", "badge": "PATCH THIS NOW",
@@ -172,6 +195,7 @@ DEFAULTS: dict[str, Any] = {
         "learnings_max_chars": 800,
         "use_learnings": True,
         "report": True,
+        "subscribers": True,
         "model": "",
     },
     "recap": {

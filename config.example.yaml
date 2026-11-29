@@ -6,6 +6,23 @@ channel:
   name: "Cyber Shorts"
   handle: "@yourhandle"
   sign_off: "Follow for daily cyber news."
+  # One-line promise for YouTube descriptions, TikTok captions and the end card. "" = off everywhere.
+  promise: "Cyber news that actually affects you, in under a minute."
+  # Start YouTube descriptions and TikTok captions with the promise.
+  promise_in_metadata: true
+  # Show the promise on the end card.
+  promise_on_end_card: true
+  # Rotating follow line at the end of each script (false = sign_off).
+  cta: true
+  # Longest follow line in characters.
+  cta_max_chars: 80
+  # Follow lines to rotate through, so the same one never plays twice in a row.
+  ctas:
+    - "Follow so you hear about the next one before your bank texts you."
+    - "Follow so the next scam doesn't catch you off guard."
+    - "Follow for the cyber news that actually hits your phone."
+    - "Follow and you'll know what to update before it matters."
+    - "Follow so you're never the last to hear about a breach."
 
 # RSS/Atom feeds to pull candidate stories from. Scripts use only title + summary from these.
 feeds:
@@ -22,6 +39,18 @@ news:
   max_candidates: 25       # cap on candidates passed to the picker
   fetch_full_text: true    # read the whole article so scripts have real specifics
   max_article_chars: 6000   # how much of it to send to the model
+  # consumer = favour stories regular people must act on; mixed = half that weight; pro = old IT-pro picking, no relevance call
+  audience: consumer
+  # How much relevance counts against freshness when ranking (mixed uses half of this).
+  consumer_weight: 0.7
+  # Model that scores relevance; empty = llm.model.
+  relevance_model: ""
+  # Top-ranked candidates the story picker sees.
+  pick_pool: 8
+  # Consumer only: skip stories scoring below this (ignored if that would leave nothing).
+  min_consumer_score: 3
+  # Stories flagged as big are scored at least this high.
+  big_story_floor: 7
 
 # OpenRouter model used to pick a story and write the script.
 llm:
@@ -41,6 +70,8 @@ llm:
   hooks: 3
   # Model that scores hook candidates; empty = fact_check_model, then model.
   hook_model: ""
+  # Scripts speak to a regular person: plain words, one action to take today, CTA as the last paragraph.
+  consumer_angle: true
 
 # Narration. mode: tts (AI voice) or record (you send a Telegram voice message).
 voice:
@@ -97,6 +128,12 @@ captions:
   font: "DejaVu Sans"
   font_size: 92
   style: karaoke           # karaoke (word highlight as spoken) or plain (static chunks)
+  # Big hook text over the first seconds of the video.
+  hook_text: true
+  # Seconds the hook text stays on screen.
+  hook_text_seconds: 2.5
+  # Most words in the hook text.
+  hook_text_max_words: 7
 
 # Output video settings (FFmpeg).
 video:
@@ -117,6 +154,8 @@ branding:
   watermark_opacity: 0.85  # 0 to 1
   progress_bar: true       # thin progress bar along the bottom; false = off
   end_card: true           # short closing card with channel handle; false = off
+  # Longest the end card may run to fit a follow line, in seconds.
+  end_card_cta_max_seconds: 7.0
 
 # Background clips. provider: pixabay (free key, default), pexels, local, or none.
 # Drop your own .mp4 clips (screen recordings, homelab footage) in data/broll/:
@@ -266,6 +305,25 @@ backup:
 series:
   # Master switch for series labels.
   enabled: true
+  # Number each episode (badge, title and caption), counting drafts per series.
+  episodes: true
+  # Hours after which a rendered draft you never uploaded or posted stops holding its episode number.
+  stale_hours: 48
+  # Badge text template; {badge} and {n} are filled in.
+  badge_format: "{badge} #{n}"
+  # YouTube title template; {title}, {series} and {n} are filled in.
+  title_format: "{title} | {series} #{n}"
+  # Caption template; {series} and {n} are filled in.
+  caption_format: "{series} #{n}"
+  # Catch-all series for stories that fit no item below.
+  default:
+    # Master switch for the catch-all series.
+    enabled: true
+    name: "Daily Cyber Brief"
+    hashtag: DailyCyberBrief
+    badge: "DAILY CYBER BRIEF"
+    # Whether breaking drafts also get the catch-all series.
+    breaking: false
   items:
     # Patch This Now: a fix or update is out, or the flaw is being exploited.
     - {name: "Patch This Now", hashtag: PatchThisNow, badge: "PATCH THIS NOW", per_week: null, match: "patch, update, fixed, actively exploited, KEV", guidance: "Name the product, the fix and any deadline."}
@@ -334,6 +392,8 @@ analytics:
   report: true
   # Model for the learnings pass; empty = llm.model.
   model: ""
+  # Track subscribers gained per video and include them in the report.
+  subscribers: true
 
 # Weekly long-form recap (cybershorts/recap.py): a landscape YouTube video of the week's top stories.
 recap:

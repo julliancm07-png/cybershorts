@@ -94,6 +94,38 @@ Note: with an old `config.yaml` (one that lacks the v3 keys), every v3 feature d
 
 **Shorts backgrounds.** Each paragraph of a Short gets stock footage that matches what it's about (the script writer suggests a scene per paragraph, e.g. "hospital hallway" for a hospital breach), falling back to the generic cyber pool. Clips used recently are never reused (last 300). `broll.variety: mixed` alternates story and cyber clips; `broll.variety: cyber` goes back to cyber-only footage.
 
+## Growth features
+
+These make the Shorts easier for regular viewers to follow and easier to find again. Each one can be switched off in `config.yaml`.
+
+**Consumer-first story picking.** With `news.audience: consumer` (the default), each candidate gets a 0-10 relevance score for whether a regular person needs to know or do something about it. Scores are cached per story, and ranking mixes them with freshness using `news.consumer_weight`. `mixed` gives relevance half that weight. `pro` restores the old IT-pro picking and makes no relevance call.
+
+**Plain-language scripts.** With `llm.consumer_angle: true`, the writer addresses a regular person, explains unavoidable terms in a few words, and ends with one concrete action for today. Stories that only affect businesses say so instead of inventing a consumer impact. Set it to `false` for the old script style.
+
+**Channel promise.** `channel.promise` is a one-line promise. It opens YouTube descriptions and TikTok captions (`channel.promise_in_metadata`) and appears on the end card (`channel.promise_on_end_card`). Set `channel.promise` to `""` to turn it off everywhere.
+
+**Numbered series.** Each draft's badge, title and caption carry its series episode number (`series.episodes`; templates in `series.badge_format`, `series.title_format` and `series.caption_format`). Stories that fit no listed series go to the "Daily Cyber Brief" catch-all (`series.default`; set `enabled: false` to drop it). Rejected drafts, failed drafts that never rendered, and rendered drafts you left unactioned (never uploaded or sent to TikTok) for `series.stale_hours` (default 48) don't count, so later drafts take their numbers on re-render; a published number is never reissued, and a failed publish keeps its number.
+
+**Rotating follow lines.** The writer proposes a follow line tied to the story (`channel.cta`). If that line is missing, too long (`channel.cta_max_chars`), or the same as the last one used, the next line from `channel.ctas` is used. Set `channel.cta: false` to go back to `channel.sign_off`.
+
+**Hook text.** The first seconds show a large hook line (`captions.hook_text`, with `captions.hook_text_seconds` and `captions.hook_text_max_words`). Set `captions.hook_text: false` to turn it off.
+
+### Suggested bios
+
+TikTok (80 characters max):
+
+```
+Cyber news that actually affects you, in under a minute. New one daily.
+```
+
+YouTube:
+
+```
+Cyber news that actually affects you, in under a minute.
+Series: Scam of the Week, Patch This Now, CVE in 30s, Daily Cyber Brief.
+New Shorts daily, recap every Sunday.
+```
+
 ## Weekly recap
 
 Every Sunday the bot makes a 6-8 minute in-depth landscape YouTube video (a 900-1,200 word script) of the week's top stories, drawn from the Shorts published that week. It has chapters, a thumbnail and an auto first comment. You get a preview in Telegram with two buttons, "Publish to YouTube" and "Reject". It is posted to YouTube only, not TikTok, so the Shorts can send viewers to the longer video. The video and Telegram label it with the channel's own count ("Week 1", "Week 2", ...; `recap.label`).
