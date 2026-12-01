@@ -741,6 +741,7 @@ def _scam(ctx: _Ctx, sc: dict, what: str):
 
 
 _SCENE_FNS = {"terminal": _terminal, "flow": _flow, "stat": _stat, "timeline": _timeline, "scam": _scam}
+SCENE_VALIDATORS = _SCENE_FNS
 
 
 def clean_visuals(raw_seg, source: str, narration: str, cfg, *, card=None) -> dict:

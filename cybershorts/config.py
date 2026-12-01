@@ -284,6 +284,26 @@ DEFAULTS: dict[str, Any] = {
         "poll_alert_after": 4,
         "quiet_before_jobs_minutes": 120,
     },
+    "shorts_v2": {
+        "enabled": True,
+        "model": "",
+        "timeout_seconds": 45,
+        "scenes": ["scam", "stat", "flow", "cve", "terminal", "headline"],
+        "scenes_max": 3,
+        "min_scene_s": 2.5,
+        "max_scene_s": 4.5,
+        "footage_gap_s": 1.5,
+        "max_cover": 0.5,
+        "worry_meter": True,
+        "worry_min_s": 3.5,
+        "worry_max_s": 6.0,
+        "scrim_opacity": 0.6,
+        "caption_y": 0.77,
+        "punch_in": True,
+        "punch_scale": 1.08,
+        "cut_max_s": 3.0,
+        "scene_sfx": True,
+    },
 }
 
 SECRET_KEYS = [

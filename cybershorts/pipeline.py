@@ -157,6 +157,9 @@ def _telegram_caption_parts(data: dict, story_url: str, draft_id: int) -> tuple[
         header.append(f"👥 {affects} · {score}/10" if affects else f"👥 {score}/10")
     if data.get("hook_text"):
         header.append(f"🪧 {data['hook_text']}")
+    v2_line = _shorts_v2_header(data)
+    if v2_line:
+        header.append(v2_line)
     if data.get("cta"):
         header.append(f"📣 {data['cta']}")
 
@@ -381,6 +384,7 @@ def make_draft_for_story(cfg: Config, story: dict, *, kind: str = "regular", kev
             data["data_card"] = _confirmed_card(cfg, story, data.get("data_card"))
             if not data["data_card"]:
                 data.pop("data_card")
+            _attach_shorts_v2(cfg, story, data)  # script is final here; never blocks a draft
         except Exception as e:
             log.error("Draft creation failed before draft row: %s", _short_error(cfg, e))
             _notify(cfg, f"Scheduled draft failed: {_short_error(cfg, e)}")
@@ -434,6 +438,60 @@ def make_draft_for_story(cfg: Config, story: dict, *, kind: str = "regular", kev
         raise
     render_draft(cfg, draft_id)
     return draft_id
+
+
+def _shorts_v2_header(data: dict) -> str:
+    """`🎚 Worry N/5 · 🎬 scam, stat` from data["shorts_v2"]; only the parts that exist."""
+    v2 = data.get("shorts_v2")
+    if not isinstance(v2, dict):
+        return ""
+    parts = []
+    worry = v2.get("worry")
+    level = worry.get("level") if isinstance(worry, dict) else None
+    if isinstance(level, int) and not isinstance(level, bool):
+        parts.append(f"🎚 Worry {level}/5")
+    types = []
+    for sc in v2.get("scenes") or []:
+        t = str(sc.get("type") or "").strip() if isinstance(sc, dict) else ""
+        if t and t not in types:
+            types.append(t)
+    if types:
+        parts.append("🎬 " + ", ".join(types))
+    return " · ".join(parts)
+
+
+def _kept_v2_data(data: dict, v2_kw: dict) -> dict:
+    """Copy of `data` whose shorts_v2 holds only what the scheduler kept (worry level, scene types), so the
+    Telegram header matches the video; without v2 output the key is removed."""
+    out = {k: v for k, v in data.items() if k != "shorts_v2"}
+    worry, scenes = v2_kw.get("worry"), v2_kw.get("scenes")
+    if worry or scenes:
+        kept: dict = {}
+        if worry:
+            kept["worry"] = {"level": worry.get("level")}
+        if scenes:
+            kept["scenes"] = [{"type": sc.get("type")} for sc in scenes]
+        out["shorts_v2"] = kept
+    return out
+
+
+def _attach_shorts_v2(cfg: Config, story: dict, data: dict) -> None:
+    """Ask for the Shorts v2 scene cues/worry level once; cached in data["shorts_v2"]."""
+    data.pop("shorts_v2", None)  # a stale copy never matches a freshly written script
+    if not cfg.get("shorts_v2.enabled", True):
+        return
+    try:
+        from . import shorts_visuals
+
+        view = dict(data)
+        card = data.get("data_card")
+        if isinstance(card, dict):
+            view["card"] = card
+        v2 = shorts_visuals.write_shorts_visuals(cfg, story, view)
+        if v2:
+            data["shorts_v2"] = v2
+    except Exception as e:  # noqa: BLE001 - optional polish, never blocks a draft
+        log.warning("Shorts v2 visuals skipped: %s", _short_error(cfg, e))
 
 
 def _confirmed_card(cfg: Config, story: dict, raw) -> dict | None:
@@ -735,21 +793,62 @@ def render_draft(cfg: Config, draft_id: int, fail_on_error: bool = True) -> Path
                                             story_queries=data.get("broll_queries"))
         ass = cfg.path("work") / f"draft_{draft_id}.ass"
         extra = _overlay_kwargs(cfg, data)
-        captions.write_ass(chunks, cfg, data.get("on_screen_title", ""),
-                           cfg.get("channel.handle", ""), duration + render.PAD_SECONDS, ass,
-                           words=words, keywords=data.get("keywords"), beats=beats, **extra)
+        v2_kw, render_kw = {}, {}
+        sfx_overlay = extra
+        if cfg.get("shorts_v2.enabled", True) and data.get("shorts_v2"):
+            try:
+                from . import shorts_scenes
+
+                ot = captions.overlay_times(
+                    cfg, duration + render.PAD_SECONDS, title=data.get("on_screen_title", ""), beats=beats,
+                    badge=extra.get("badge"), card=extra.get("card"), hook_text=extra.get("hook_text"),
+                    cta=extra.get("cta"))
+                sched = shorts_scenes.schedule(cfg, data["shorts_v2"], words=words, script=script, beats=beats,
+                                               duration=duration + render.PAD_SECONDS, ot=ot,
+                                               card=extra.get("card"))
+                scenes = sched.get("scenes") or []
+                worry = sched.get("worry")
+                if scenes or worry:
+                    v2_kw = {"scenes": scenes or None, "worry": worry}
+                    sfx_overlay = dict(extra, scene_starts=[sc["s"] for sc in scenes])  # SFX keeps the card
+                    if any(sc.get("type") == "cve" for sc in scenes):
+                        extra = {k: v for k, v in extra.items() if k != "card"}
+                    cuts = sched.get("cuts") or []
+                    if cfg.get("shorts_v2.punch_in", True) and cuts:
+                        render_kw = {"cuts": cuts, "punch_scale": float(cfg.get("shorts_v2.punch_scale", 1.08))}
+            except Exception as e:  # noqa: BLE001 - fall back to today's plain render
+                log.warning("Draft %s: shorts v2 scheduling failed (%s); rendering plain",
+                            draft_id, type(e).__name__)
+                v2_kw, render_kw = {}, {}
+                extra = _overlay_kwargs(cfg, data)
+                sfx_overlay = extra
+        def _write_ass(ex, kw):
+            captions.write_ass(chunks, cfg, data.get("on_screen_title", ""),
+                               cfg.get("channel.handle", ""), duration + render.PAD_SECONDS, ass,
+                               words=words, keywords=data.get("keywords"), beats=beats, **ex, **kw)
+
+        try:
+            _write_ass(extra, v2_kw)
+        except Exception as e:  # noqa: BLE001
+            if not v2_kw:
+                raise
+            log.warning("Draft %s: shorts v2 captions failed (%s); rendering plain", draft_id, type(e).__name__)
+            v2_kw, render_kw = {}, {}
+            extra = _overlay_kwargs(cfg, data)
+            sfx_overlay = extra
+            _write_ass(extra, {})
         out = cfg.path("videos") / f"draft_{draft_id}.mp4"
         from . import sound
         audio = None
         try:
             audio = sound.short_sfx(cfg, draft_id, wav, beats=beats, duration=duration + render.PAD_SECONDS,
-                                    title=data.get("on_screen_title", ""), overlay=extra)
+                                    title=data.get("on_screen_title", ""), overlay=sfx_overlay)
         except Exception as e:  # noqa: BLE001 - SFX are optional
             log.warning("SFX skipped: %s", e)
         sfx_made = audio is not None
         try:
             try:
-                render.render(cfg, audio or wav, ass, clips or None, out, beats=beats)
+                render.render(cfg, audio or wav, ass, clips or None, out, beats=beats, **render_kw)
             except RuntimeError as e:
                 if not clips:
                     raise
@@ -771,8 +870,9 @@ def render_draft(cfg: Config, draft_id: int, fail_on_error: bool = True) -> Path
         with_music, track = music.add_music(cfg, draft_id, out)
         preview = with_music or out  # Telegram shows what YouTube will get
 
-        caption = _telegram_caption(data, row["story_url"], draft_id)
-        tt_follow = _telegram_caption_parts(data, row["story_url"], draft_id)[1]
+        cap_data = _kept_v2_data(data, v2_kw)  # header shows what was actually rendered
+        caption = _telegram_caption(cap_data, row["story_url"], draft_id)
+        tt_follow = _telegram_caption_parts(cap_data, row["story_url"], draft_id)[1]
         if with_music:
             note = "\n" + html.escape(f"🎵 {track}" + ("" if cfg.get("music.on_tiktok", False)
                                                        else " (YouTube only; add a TikTok sound in the app)"), quote=False)

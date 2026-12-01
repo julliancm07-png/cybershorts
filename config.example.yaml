@@ -603,3 +603,41 @@ lab:
   # Do not start a recording when the scheduled draft or recap job starts within this many minutes, so a long
   # render never holds the draft lock when that job is due (0 = always start). It runs after the job instead.
   quiet_before_jobs_minutes: 120
+# Shorts v2: motion scenes, a Worry Meter and faster cuts with punch-ins on Shorts.
+shorts_v2:
+  # Master switch. false = plain Shorts exactly as before (no LLM call, no scenes, no meter).
+  enabled: true
+  # Model for the scene and meter call; empty = llm.model.
+  model: ""
+  # Seconds before the scene call gives up and the Short renders plainly.
+  timeout_seconds: 45
+  # Scene types the LLM may pick (cve is scheduled automatically from the data card).
+  scenes: [scam, stat, flow, cve, terminal, headline]
+  # Most LLM scenes per Short (the Worry Meter is not counted).
+  scenes_max: 3
+  # Shortest scene on screen, in seconds.
+  min_scene_s: 2.5
+  # Longest scene on screen, in seconds.
+  max_scene_s: 4.5
+  # Quiet time, in seconds, that a scene keeps away from other footage.
+  footage_gap_s: 1.5
+  # Largest share of the Short that scenes may cover (0-1).
+  max_cover: 0.5
+  # Show the Worry Meter (level 1-5 with one action) near the end.
+  worry_meter: true
+  # Shortest Worry Meter, in seconds.
+  worry_min_s: 3.5
+  # Longest Worry Meter, in seconds.
+  worry_max_s: 6.0
+  # Darkness of the panel behind scenes (0 = clear, 1 = black).
+  scrim_opacity: 0.6
+  # Caption height as a share of the frame (0-1), so captions clear the scenes.
+  caption_y: 0.77
+  # Zoom in and out on each cut so the frame keeps moving.
+  punch_in: true
+  # Zoom on alternate cuts (1.0 = none).
+  punch_scale: 1.08
+  # Longest beat, in seconds, before it is split into cuts.
+  cut_max_s: 3.0
+  # Play the card sound effect when a scene starts.
+  scene_sfx: true

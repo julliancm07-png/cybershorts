@@ -76,7 +76,7 @@ def _select(cands: list[tuple[float, str]], min_gap: float) -> list[tuple[float,
 
 def short_events(cfg, beats: list[float] | None, duration: float, *, title: str | None = None,
                  badge: str | None = None, card: dict | None = None, hook_text: str | None = None,
-                 cta: str | None = None) -> list[tuple[float, str]]:
+                 cta: str | None = None, scene_starts: list[float] | None = None) -> list[tuple[float, str]]:
     """[(time_s, kit_name)] for a Short, sorted by time. Timings come from captions.overlay_times."""
     ot = captions.overlay_times(cfg, duration, title=title, beats=beats, badge=badge, card=card,
                                hook_text=hook_text, cta=cta)
@@ -95,6 +95,10 @@ def short_events(cfg, beats: list[float] | None, duration: float, *, title: str 
         cands.append((float(ot["card"][0]), "card"))
     if ot["end_card"] is not None:
         cands.append((float(ot["end_card"]), "outro"))
+    if scene_starts and cfg.get("shorts_v2.scene_sfx", True):
+        for t in scene_starts:
+            if 0 <= float(t) < duration:
+                cands.append((float(t), "card"))
     cands = [e for e in cands if kit_file(cfg, e[1]) is not None]
     return _select(cands, gap)
 
@@ -176,7 +180,8 @@ def short_sfx(cfg, draft_id: int, wav: Path | str, *, beats: list[float] | None,
             return None
         ov = overlay or {}
         evs = short_events(cfg, beats, duration, title=title, badge=ov.get("badge"), card=ov.get("card"),
-                           hook_text=ov.get("hook_text"), cta=ov.get("cta"))
+                           hook_text=ov.get("hook_text"), cta=ov.get("cta"),
+                           scene_starts=ov.get("scene_starts"))
         events = []
         for t, name in evs:
             p = kit_file(cfg, name)

@@ -224,6 +224,29 @@ SOUND_KEYS = [
 ]
 
 
+# Every shorts_v2.* key (motion scenes, Worry Meter, punch-in cuts), as dotted paths.
+SHORTS_V2_KEYS = [
+    "shorts_v2.enabled",
+    "shorts_v2.model",
+    "shorts_v2.timeout_seconds",
+    "shorts_v2.scenes",
+    "shorts_v2.scenes_max",
+    "shorts_v2.min_scene_s",
+    "shorts_v2.max_scene_s",
+    "shorts_v2.footage_gap_s",
+    "shorts_v2.max_cover",
+    "shorts_v2.worry_meter",
+    "shorts_v2.worry_min_s",
+    "shorts_v2.worry_max_s",
+    "shorts_v2.scrim_opacity",
+    "shorts_v2.caption_y",
+    "shorts_v2.punch_in",
+    "shorts_v2.punch_scale",
+    "shorts_v2.cut_max_s",
+    "shorts_v2.scene_sfx",
+]
+
+
 def _diff(a, b, path="") -> list[str]:
     """Return human-readable differences between two parsed structures (strict on types)."""
     if isinstance(a, dict) and isinstance(b, dict):
@@ -314,6 +337,13 @@ class ConfigParityTests(unittest.TestCase):
                 _get(config.DEFAULTS, dotted)
                 _get(example, dotted)
 
+    def test_shorts_v2_keys_exist_in_defaults_and_example(self):
+        example = self._example()
+        for dotted in SHORTS_V2_KEYS:
+            with self.subTest(key=dotted):
+                _get(config.DEFAULTS, dotted)
+                _get(example, dotted)
+
     def test_sound_keys_exist_in_defaults_and_example(self):
         example = self._example()
         for dotted in SOUND_KEYS:
@@ -326,7 +356,7 @@ class ConfigParityTests(unittest.TestCase):
         cfg = config.load()
         diffs = _diff(config.DEFAULTS, cfg.raw)
         self.assertEqual(diffs, [], "empty config.yaml did not yield DEFAULTS:\n" + "\n".join(diffs))
-        for dotted in V3_KEYS + SOUND_KEYS + NEWSROOM_KEYS + GROWTH_KEYS + LAB_KEYS:
+        for dotted in V3_KEYS + SOUND_KEYS + NEWSROOM_KEYS + GROWTH_KEYS + LAB_KEYS + SHORTS_V2_KEYS:
             with self.subTest(key=dotted):
                 _get(cfg.raw, dotted)
 

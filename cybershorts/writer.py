@@ -16,7 +16,7 @@ API_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 
 def chat(cfg: Config, messages: list[dict], temperature: float | None = None,
-         model: str | None = None) -> str:
+         model: str | None = None, timeout: float = 90, retries: int = 3) -> str:
     if not cfg.openrouter_api_key:
         raise RuntimeError("OPENROUTER_API_KEY is not set")
     payload = {
@@ -34,18 +34,19 @@ def chat(cfg: Config, messages: list[dict], temperature: float | None = None,
         "Content-Type": "application/json",
     }
     last_err = "unknown error"
-    for attempt in range(3):
+    retries = max(1, int(retries))
+    for attempt in range(retries):
         try:
-            r = requests.post(API_URL, headers=headers, json=payload, timeout=90)
+            r = requests.post(API_URL, headers=headers, json=payload, timeout=timeout)
         except requests.RequestException as e:
             last_err = f"{type(e).__name__}: {e}"
-            if attempt < 2:
+            if attempt < retries - 1:
                 time.sleep(2 * (attempt + 1))
                 continue
             raise RuntimeError(f"OpenRouter request failed: {last_err}") from e
         if r.status_code == 429 or r.status_code >= 500:
             last_err = f"HTTP {r.status_code}"
-            if attempt < 2:
+            if attempt < retries - 1:
                 time.sleep(2 * (attempt + 1))
                 continue
             raise RuntimeError(f"OpenRouter error after retries: {last_err} {r.text[:200]}")

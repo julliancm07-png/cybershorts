@@ -1,0 +1,68 @@
+{
+  "source": "A fake toll text campaign is targeting drivers. Reports show victims lost an average of $4.15 per message across 10,000 complaints. The texts use urgent language and fake payment links.",
+  "script": "A fake toll text is hitting phones across Maine this week.\n\nScammers send a text that says an unpaid toll is due and push drivers to a fake payment page. Never tap a link in an unexpected text, even when it looks official.\n\nVictims lost an average of $4.15 per message, based on 10,000 reports. Small amounts add up fast.\n\nCheck your toll account by opening the official app yourself, never through the text.\n\nFollow for one cyber threat every day.",
+  "valid": {
+    "worry": {
+      "level": 3,
+      "label": "Fake toll texts are spreading fast",
+      "action": "Do not tap toll links; open the official app instead"
+    },
+    "scenes": [
+      {
+        "type": "scam",
+        "para": 2,
+        "cue": "Scammers send a text that says",
+        "channel": "sms",
+        "sender": "Unknown sender",
+        "body": "Your toll is overdue. Pay now at {link} to avoid a fine.",
+        "flags": [
+          "Urgent tone",
+          "Fake link"
+        ]
+      },
+      {
+        "type": "stat",
+        "para": 3,
+        "cue": "Victims lost an average of $4.15",
+        "value": "$4.15",
+        "label": "Average loss per message",
+        "context": "Based on 10,000 reports"
+      }
+    ]
+  },
+  "bad": {
+    "worry": {
+      "level": "9",
+      "label": "Toll texts are a growing problem",
+      "action": "Pay your toll at https://example-toll.com today"
+    },
+    "scenes": [
+      {
+        "type": "stat",
+        "para": 3,
+        "cue": "Victims lost an average of",
+        "value": "73%",
+        "label": "Victims who paid",
+        "context": "Not in the source"
+      },
+      {
+        "type": "headline",
+        "para": 1,
+        "cue": "A fake toll text is hitting",
+        "text": "Toll texts hit Maine"
+      },
+      {
+        "type": "scam",
+        "para": 2,
+        "cue": "Scammers send a text that says",
+        "channel": "sms",
+        "sender": "Unknown sender",
+        "body": "Your toll is overdue. Pay now at {link}.",
+        "flags": [
+          "Pressure to act right now!!!!!",
+          "Fake payment link"
+        ]
+      }
+    ]
+  }
+}

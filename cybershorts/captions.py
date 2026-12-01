@@ -586,7 +586,8 @@ def build_ass(chunks: list[Chunk], cfg: Config, title: str, handle: str, duratio
               words: list[Word] | None = None, keywords: list[str] | None = None,
               beats: list[float] | None = None, badge: str | None = None,
               badge_color: str | None = None, card: dict | None = None,
-              hook_text: str | None = None, cta: str | None = None, promise: str | None = None) -> str:
+              hook_text: str | None = None, cta: str | None = None, promise: str | None = None,
+              scenes: list[dict] | None = None, worry: dict | None = None) -> str:
     w = int(cfg.get("video.width", 1080))
     h = int(cfg.get("video.height", 1920))
     font = cfg.get("captions.font", "DejaVu Sans")
@@ -597,6 +598,9 @@ def build_ass(chunks: list[Chunk], cfg: Config, title: str, handle: str, duratio
     kw_color = ass_color(cfg.get("branding.keyword_color", "#FFD60A"), "#FFD60A")
     bar_on = bool(cfg.get("branding.progress_bar", True))
     card_rows = _card_rows(card) if card else []
+    v2 = bool(scenes) or bool(worry)
+    default_style = (f"Style: Default,{font},40,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1\n"
+                     if v2 else "")
     card_style = (f"Style: Card,{font},46,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1\n"
                   if (badge or card_rows) else "")
     # ASS colours are &HAABBGGRR
@@ -612,12 +616,17 @@ def build_ass(chunks: list[Chunk], cfg: Config, title: str, handle: str, duratio
         f"Style: Handle,{font},{int(size * 0.4)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,3,0,2,60,60,150,1\n"
         f"Style: Hook,{font},{int(size * 1.15)},{kw_color},{kw_color},&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,8,0,5,70,70,0,1\n"
         f"Style: Bar,{font},20,{accent},{accent},&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1\n"
-        f"{card_style}\n"
+        f"{default_style}{card_style}\n"
         "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
     dur = max(duration, 0.1)
     end_all = format_ass_time(dur)
     lines = [header]
+    v2_over: list[str] = []
+    if v2:
+        from . import shorts_scenes  # lazy: shorts_scenes imports captions
+        v2_under, v2_over = shorts_scenes.events(scenes, worry, cfg, w, h)
+        lines.extend(x + "\n" for x in v2_under)  # scrims first: everything else draws above them
     badge_on = bool(badge and str(badge).strip())
 
     ot = overlay_times(cfg, duration, title=title, beats=beats, badge=badge, card=card,
@@ -644,15 +653,31 @@ def build_ass(chunks: list[Chunk], cfg: Config, title: str, handle: str, duratio
             f"\\fscx70\\fscy70\\t(0,220,\\fscx100\\fscy100)}}{_plain_text(title)}\n"
         )
     if title and title_end > title_start:
-        lines.append(
-            f"Dialogue: 0,{format_ass_time(title_start)},{format_ass_time(title_end)},Title,,0,0,0,,"
-            f"{_escape(title.upper())}\n"
-        )
+        segs = [(title_start, title_end)]
+        if v2:  # hide the title while a scene or the meter is on screen
+            hide = sorted((float(x["s"]), float(x["e"])) for x in [*(scenes or []), *([worry] if worry else [])])
+            for hs, he in hide:
+                nxt = []
+                for a, b in segs:
+                    if he <= a or hs >= b:
+                        nxt.append((a, b))
+                        continue
+                    if hs - a >= 0.05:
+                        nxt.append((a, hs))
+                    if b - he >= 0.05:
+                        nxt.append((he, b))
+                segs = nxt
+            segs = [(a, b) for a, b in segs if b - a >= 2.0]  # no title flicker between scenes
+        for a, b in segs:
+            lines.append(
+                f"Dialogue: 0,{format_ass_time(a)},{format_ass_time(b)},Title,,0,0,0,,"
+                f"{_escape(title.upper())}\n"
+            )
     if handle:
         handle_end = format_ass_time(beats[-1]) if show_end_card else end_all
         lines.append(f"Dialogue: 0,{format_ass_time(0)},{handle_end},Handle,,0,0,0,,{_escape(handle)}\n")
     # Caption centred around y ~1150: Alignment 5 (middle-centre) with \pos
-    cx, cy = w // 2, int(h * 0.6)
+    cx, cy = w // 2, int(h * (float(cfg.get("shorts_v2.caption_y", 0.77)) if v2 else 0.6))
     pos = f"\\pos({cx},{cy})"
     limit = beats[-1] if show_end_card else None  # type: ignore[index]
     events = None
@@ -688,6 +713,7 @@ def build_ass(chunks: list[Chunk], cfg: Config, title: str, handle: str, duratio
         t_lines = max(1, -(-len(title or "") // per_line)) if title else 0
         title_bottom = 260 + t_lines * int(size * 0.62) * 1.2 if t_lines else 0
         lines.extend(_card_events(card or {}, accent, w, h, c_start, c_end, title_bottom))
+    lines.extend(x + "\n" for x in v2_over)
     if bar_on:
         dur_ms = int(round(dur * 1000))
         lines.append(
@@ -702,12 +728,13 @@ def write_ass(chunks: list[Chunk], cfg: Config, title: str, handle: str, duratio
               out_path: Path | str, *, words: list[Word] | None = None,
               keywords: list[str] | None = None, beats: list[float] | None = None,
               badge: str | None = None, badge_color: str | None = None, card: dict | None = None,
-              hook_text: str | None = None, cta: str | None = None, promise: str | None = None) -> Path:
+              hook_text: str | None = None, cta: str | None = None, promise: str | None = None,
+              scenes: list[dict] | None = None, worry: dict | None = None) -> Path:
     out = Path(out_path)
     out.write_text(
         build_ass(chunks, cfg, title, handle, duration, words=words, keywords=keywords, beats=beats,
                   badge=badge, badge_color=badge_color, card=card, hook_text=hook_text, cta=cta,
-                  promise=promise),
+                  promise=promise, scenes=scenes, worry=worry),
         encoding="utf-8",
     )
     return out

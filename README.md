@@ -232,6 +232,32 @@ cs scripts/doctor.py
 - After publishing, set the end screen in YouTube Studio. The last 12 seconds of the video are reserved for it, but the API can't set end screens.
 - Only record your own lab and devices.
 
+## Shorts v2
+
+Shorts v2 adds motion scenes, a Worry Meter and faster cuts to each Short.
+
+- **Scenes.** Up to `shorts_v2.scenes_max` (3) short animated panels on paragraphs 2 to n-1 of the script: a scam message (`scam`), a big number (`stat`), an attack flow (`flow`), a terminal, or a headline. The CVE data card is shown as a `cve` scene automatically when one is confirmed. Scenes never cover the hook, the end card or the CTA.
+- **Worry Meter.** A 1-5 level with one "DO THIS" action, shown near the end of the Short (`shorts_v2.worry_meter`). The action never contains links, phone numbers or site names.
+- **Punch-ins.** Long beats are split into cuts of at most `shorts_v2.cut_max_s` seconds, and every other cut zooms slightly (`shorts_v2.punch_scale`).
+- **Captions** sit lower (`shorts_v2.caption_y`, 0.77) for the whole video whenever v2 is on, so they never sit on top of the scenes. A dark scrim (from y=210, below the watermark) dims only the footage behind a scene; captions, handle and title stay at full brightness.
+
+The LLM result is saved on the draft, so `/redo` and re-renders reuse it and do not call the model again. If the call fails or times out, the Short renders plainly.
+
+Other keys: `shorts_v2.model` (empty = `llm.model`), `timeout_seconds`, `min_scene_s`, `max_scene_s`, `footage_gap_s`, `max_cover`, `worry_min_s`, `worry_max_s`, `scrim_opacity`, `punch_in`, `scene_sfx` (a card sound effect as each scene starts).
+
+**To turn it off**, set this in `config.yaml`:
+
+```yaml
+shorts_v2:
+  enabled: false
+```
+
+**Smoke test** (offline, no API keys; writes review frames to `/tmp/sv2` by default):
+
+```
+python scripts/test_shorts_v2.py --out /tmp/sv2
+```
+
 ## Alerts and backups
 
 **Failure alerts.** Every job (draft, breaking, analytics, backup) and the bot sends a Telegram message when it fails. The message includes the last log lines, with secrets removed, and a tip for common causes like no credits, an expired login, a full disk, or no internet. A job that keeps failing alerts at most once every `alerts.repeat_minutes` (180), and sends one "working again" note when it recovers.
