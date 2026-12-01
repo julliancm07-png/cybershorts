@@ -17,9 +17,9 @@ Style: Card,DejaVu Sans,46,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-Dialogue: 0,0:00:31.00,0:00:35.50,Default,,0,0,0,,{\an7\pos(0,0)\bord0\shad0\1c&H0B0705&\1a&H66&\fad(200,150)\p1}m 0 210 l 1080 210 1080 1920 0 1920{\p0}
+Dialogue: 0,0:00:31.00,0:00:35.50,Default,,0,0,0,,{\an7\pos(0,0)\bord0\shad0\1c&H0B0705&\1a&HFF&\t(0,350,0.5,\1a&H66&)\t(4200,4500,2,\1a&HFF&)\p1}m 0 210 l 1080 210 1080 1920 0 1920{\p0}
 Dialogue: 2,0:00:00.00,0:00:02.50,Hook,,0,0,0,,{\an5\q0\pos(540,691)\fad(0,180)\fs89\fscx70\fscy70\t(0,220,\fscx100\fscy100)}FAKE TOLL\NTEXTS ARE BACK
-Dialogue: 0,0:00:02.50,0:00:31.00,Title,,0,0,0,,FAKE TOLL TEXTS
+Dialogue: 0,0:00:02.50,0:00:31.00,Title,,0,0,0,,{\fad(0,250)}FAKE TOLL TEXTS
 Dialogue: 0,0:00:00.00,0:00:36.00,Handle,,0,0,0,,@me
 Dialogue: 1,0:00:00.00,0:00:00.64,Caption,,0,0,0,,{\pos(540,1478)}{\c&H00FFDC3D&\b1\fscx85\fscy85\t(0,90,\fscx112\fscy112)}W0 {\c&H00FFFFFF&\b1\fscx85\fscy85\t(0,90,\fscx100\fscy100)}W1 {\c&H00FFFFFF&\b1\fscx85\fscy85\t(0,90,\fscx100\fscy100)}W2
 Dialogue: 1,0:00:00.65,0:00:01.29,Caption,,0,0,0,,{\pos(540,1478)}{\c&H00FFFFFF&\b1\fscx100\fscy100}W0 {\c&H00FFDC3D&\b1\fscx112\fscy112}W1 {\c&H00FFFFFF&\b1\fscx100\fscy100}W2
@@ -80,17 +80,19 @@ Dialogue: 1,0:00:35.75,0:00:36.00,Caption,,0,0,0,,{\pos(540,1478)}{\c&H00FFFFFF&
 Dialogue: 2,0:00:36.00,0:00:40.00,Caption,,0,0,0,,{\an5\q0\pos(540,806)\fad(150,0)}{\c&H00FFDC3D&\fscx100\fscy100}FOLLOW\N{\c&H00FFFFFF&\fscx120\fscy120}@me
 Dialogue: 4,0:00:00.00,0:00:02.50,Card,,0,0,0,,{\an7\pos(129,464)\fad(120,200)\p1\c&H00303BFF&\bord0\shad0}m 41 0 l 782 0 b 805 0 823 18 823 41 l 823 42 b 823 65 805 83 782 83 l 41 83 b 18 83 0 65 0 42 l 0 41 b 0 18 18 0 41 0{\p0}
 Dialogue: 5,0:00:00.00,0:00:02.50,Card,,0,0,0,,{\an5\q0\pos(540,505)\fad(120,200)\fs54\b1\bord0\shad0\c&H00000000&}SCAM OF THE WEEK #4
-Dialogue: 5,0:00:31.00,0:00:35.50,Default,,0,0,0,,{\an7\pos(90,380)\bord0\shad0\1c&H26160F&\1a&H18&\p1}m 36 0 l 864 0 b 884 0 900 16 900 36 l 900 524 b 900 544 884 560 864 560 l 36 560 b 16 560 0 544 0 524 l 0 36 b 0 16 16 0 36 0{\p0}
-Dialogue: 7,0:00:31.00,0:00:35.50,Default,,0,0,0,,{\an5\pos(540,450)\fnDejaVu Sans\fs64\b1\1c&HFFFFFF&\bord0\shad0}SHOULD YOU WORRY?
-Dialogue: 6,0:00:31.00,0:00:35.50,Default,,0,0,0,,{\an5\pos(220,615)\bord0\shad0\1c&H00A5FF&\1a&H00&\fad(120,0)\t(0,120,\fscx115\fscy115)\t(120,240,\fscx100\fscy100)\p1}m 20 0 l 120 0 b 131 0 140 9 140 20 l 140 130 b 140 141 131 150 120 150 l 20 150 b 9 150 0 141 0 130 l 0 20 b 0 9 9 0 20 0{\p0}
-Dialogue: 6,0:00:31.15,0:00:35.50,Default,,0,0,0,,{\an5\pos(380,615)\bord0\shad0\1c&H00A5FF&\1a&H00&\fad(120,0)\t(0,120,\fscx115\fscy115)\t(120,240,\fscx100\fscy100)\p1}m 20 0 l 120 0 b 131 0 140 9 140 20 l 140 130 b 140 141 131 150 120 150 l 20 150 b 9 150 0 141 0 130 l 0 20 b 0 9 9 0 20 0{\p0}
-Dialogue: 6,0:00:31.30,0:00:35.50,Default,,0,0,0,,{\an5\pos(540,615)\bord0\shad0\1c&H00A5FF&\1a&H00&\fad(120,0)\t(0,120,\fscx115\fscy115)\t(120,240,\fscx100\fscy100)\p1}m 20 0 l 120 0 b 131 0 140 9 140 20 l 140 130 b 140 141 131 150 120 150 l 20 150 b 9 150 0 141 0 130 l 0 20 b 0 9 9 0 20 0{\p0}
-Dialogue: 6,0:00:31.45,0:00:35.50,Default,,0,0,0,,{\an5\pos(700,615)\bord0\shad0\1c&H5A4436&\1a&H00&\p1}m 20 0 l 120 0 b 131 0 140 9 140 20 l 140 130 b 140 141 131 150 120 150 l 20 150 b 9 150 0 141 0 130 l 0 20 b 0 9 9 0 20 0{\p0}
-Dialogue: 6,0:00:31.60,0:00:35.50,Default,,0,0,0,,{\an5\pos(860,615)\bord0\shad0\1c&H5A4436&\1a&H00&\p1}m 20 0 l 120 0 b 131 0 140 9 140 20 l 140 130 b 140 141 131 150 120 150 l 20 150 b 9 150 0 141 0 130 l 0 20 b 0 9 9 0 20 0{\p0}
-Dialogue: 7,0:00:31.80,0:00:35.50,Default,,0,0,0,,{\an5\pos(540,760)\fnDejaVu Sans\fs120\b1\1c&H00A5FF&\bord0\shad0}3/5
-Dialogue: 7,0:00:32.00,0:00:35.50,Default,,0,0,0,,{\an5\pos(540,870)\fnDejaVu Sans\fs46\b1\1c&HDDDDDD&\bord0\shad0}Common scam, costs you if you click
-Dialogue: 5,0:00:32.20,0:00:35.50,Default,,0,0,0,,{\an7\pos(90,990)\bord0\shad0\1c&H1E3A14&\1a&H00&\fad(200,0)\p1}m 36 0 l 864 0 b 884 0 900 16 900 36 l 900 264 b 900 284 884 300 864 300 l 36 300 b 16 300 0 284 0 264 l 0 36 b 0 16 16 0 36 0{\p0}
-Dialogue: 7,0:00:32.20,0:00:35.50,Default,,0,0,0,,{\an7\pos(150,1040)\fnDejaVu Sans\fs44\b1\1c&H58D130&\bord0\shad0}DO THIS
-Dialogue: 7,0:00:32.30,0:00:35.50,Default,,0,0,0,,{\an7\pos(150,1110)\fnDejaVu Sans\fs50\b1\1c&HFFFFFF&\bord0\shad0}Delete the text. Pay tolls only
-Dialogue: 7,0:00:32.30,0:00:35.50,Default,,0,0,0,,{\an7\pos(150,1180)\fnDejaVu Sans\fs50\b1\1c&HFFFFFF&\bord0\shad0}on the official toll site.
+Dialogue: 5,0:00:31.00,0:00:35.50,Default,,0,0,0,,{\an7\pos(90,380)\org(-19910,380)\frz-0.17189\t(0,350,0.5,\frz0)\t(4200,4500,2,\frz0.06875)\bord0\shad0\1c&H26160F&\1a&H18&\fad(280,300)\p1}m 36 0 l 864 0 b 884 0 900 16 900 36 l 900 524 b 900 544 884 560 864 560 l 36 560 b 16 560 0 544 0 524 l 0 36 b 0 16 16 0 36 0{\p0}
+Dialogue: 7,0:00:31.07,0:00:35.50,Default,,0,0,0,,{\an5\pos(540,450)\org(-19460,450)\frz-0.17189\t(0,350,0.5,\frz0)\t(4130,4430,2,\frz0.06875)\fnDejaVu Sans\fs64\b1\1c&HFFFFFF&\bord0\shad0\fad(280,300)}SHOULD YOU WORRY?
+Dialogue: 6,0:00:31.25,0:00:35.50,Default,,0,0,0,,{\an5\pos(220,615)\org(-19780,615)\t(3950,4250,2,\frz0.06875)\bord0\shad0\1c&H00A5FF&\1a&H00&\clip(150,690,290,690)\t(0,300,0.5,\clip(150,540,290,690))\t(3950,4250,2,\clip(150,516,290,690))\fad(280,300)\p1}m 20 0 l 120 0 b 131 0 140 9 140 20 l 140 130 b 140 141 131 150 120 150 l 20 150 b 9 150 0 141 0 130 l 0 20 b 0 9 9 0 20 0{\p0}
+Dialogue: 6,0:00:31.40,0:00:35.50,Default,,0,0,0,,{\an5\pos(380,615)\org(-19620,615)\t(3800,4100,2,\frz0.06875)\bord0\shad0\1c&H00A5FF&\1a&H00&\clip(310,690,450,690)\t(0,300,0.5,\clip(310,540,450,690))\t(3800,4100,2,\clip(310,516,450,690))\fad(280,300)\p1}m 20 0 l 120 0 b 131 0 140 9 140 20 l 140 130 b 140 141 131 150 120 150 l 20 150 b 9 150 0 141 0 130 l 0 20 b 0 9 9 0 20 0{\p0}
+Dialogue: 6,0:00:31.55,0:00:35.50,Default,,0,0,0,,{\an5\pos(540,615)\org(-19460,615)\t(3650,3950,2,\frz0.06875)\bord0\shad0\1c&H00A5FF&\1a&H00&\clip(470,690,610,690)\t(0,300,0.5,\clip(470,540,610,690))\t(3650,3950,2,\clip(470,516,610,690))\fad(280,300)\p1}m 20 0 l 120 0 b 131 0 140 9 140 20 l 140 130 b 140 141 131 150 120 150 l 20 150 b 9 150 0 141 0 130 l 0 20 b 0 9 9 0 20 0{\p0}
+Dialogue: 6,0:00:31.70,0:00:35.50,Default,,0,0,0,,{\an5\pos(700,615)\org(-19300,615)\t(3500,3800,2,\frz0.06875)\bord0\shad0\1c&H5A4436&\1a&H00&\fad(280,300)\p1}m 20 0 l 120 0 b 131 0 140 9 140 20 l 140 130 b 140 141 131 150 120 150 l 20 150 b 9 150 0 141 0 130 l 0 20 b 0 9 9 0 20 0{\p0}
+Dialogue: 6,0:00:31.85,0:00:35.50,Default,,0,0,0,,{\an5\pos(860,615)\org(-19140,615)\t(3350,3650,2,\frz0.06875)\bord0\shad0\1c&H5A4436&\1a&H00&\fad(280,300)\p1}m 20 0 l 120 0 b 131 0 140 9 140 20 l 140 130 b 140 141 131 150 120 150 l 20 150 b 9 150 0 141 0 130 l 0 20 b 0 9 9 0 20 0{\p0}
+Dialogue: 7,0:00:31.25,0:00:31.40,Default,,0,0,0,,{\an5\pos(540,760)\fnDejaVu Sans\fs120\b1\1c&H00A5FF&\bord0\shad0\fad(120,0)}1/5
+Dialogue: 7,0:00:31.40,0:00:31.55,Default,,0,0,0,,{\an5\pos(540,760)\fnDejaVu Sans\fs120\b1\1c&H00A5FF&\bord0\shad0}2/5
+Dialogue: 7,0:00:31.55,0:00:35.50,Default,,0,0,0,,{\an5\pos(540,760)\org(-19460,760)\t(3650,3950,2,\frz0.06875)\fnDejaVu Sans\fs120\b1\1c&H00A5FF&\bord0\shad0\fad(0,300)}3/5
+Dialogue: 7,0:00:32.00,0:00:35.50,Default,,0,0,0,,{\an5\pos(540,870)\org(-19460,870)\frz-0.17189\t(0,350,0.5,\frz0)\t(3200,3500,2,\frz0.06875)\fnDejaVu Sans\fs46\b1\1c&HDDDDDD&\bord0\shad0\fad(280,300)}Common scam, costs you if you click
+Dialogue: 5,0:00:32.20,0:00:35.50,Default,,0,0,0,,{\an7\pos(90,990)\org(-19910,990)\frz-0.17189\t(0,350,0.5,\frz0)\t(3000,3300,2,\frz0.06875)\bord0\shad0\1c&H1E3A14&\1a&H00&\fad(280,300)\p1}m 36 0 l 864 0 b 884 0 900 16 900 36 l 900 264 b 900 284 884 300 864 300 l 36 300 b 16 300 0 284 0 264 l 0 36 b 0 16 16 0 36 0{\p0}
+Dialogue: 7,0:00:32.27,0:00:35.50,Default,,0,0,0,,{\an7\pos(150,1040)\org(-19850,1040)\frz-0.17189\t(0,350,0.5,\frz0)\t(2930,3230,2,\frz0.06875)\fnDejaVu Sans\fs44\b1\1c&H58D130&\bord0\shad0\fad(280,300)}DO THIS
+Dialogue: 7,0:00:32.30,0:00:35.50,Default,,0,0,0,,{\an7\pos(150,1110)\org(-19850,1110)\frz-0.17189\t(0,350,0.5,\frz0)\t(2900,3200,2,\frz0.06875)\fnDejaVu Sans\fs50\b1\1c&HFFFFFF&\bord0\shad0\fad(280,300)}Delete the text. Pay tolls only
+Dialogue: 7,0:00:32.37,0:00:35.50,Default,,0,0,0,,{\an7\pos(150,1180)\org(-19850,1180)\frz-0.17189\t(0,350,0.5,\frz0)\t(2830,3130,2,\frz0.06875)\fnDejaVu Sans\fs50\b1\1c&HFFFFFF&\bord0\shad0\fad(280,300)}on the official toll site.
 Dialogue: 3,0:00:00.00,0:00:40.00,Bar,,0,0,0,,{\an7\pos(0,1906)\p1\fscx0\t(0,40000,\fscx100)\c&H00FFDC3D&\bord0\shad0}m 0 0 l 1080 0 1080 14 0 14{\p0}

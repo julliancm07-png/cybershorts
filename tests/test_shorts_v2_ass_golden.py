@@ -1,10 +1,16 @@
-"""Golden files for the Shorts v2 ASS output (scenes + Worry Meter). Regenerate with REGEN_SHORTS_V2_GOLDEN=1."""
+"""Golden files for the Shorts v2 ASS output (scenes + Worry Meter).
+
+Two sets: ``shorts_v2_static/`` is the motion-off output (``shorts_v2.motion: false``) and is never regenerated;
+``shorts_v2/`` is the output with the config as loaded (motion on) and is regenerated with REGEN_SHORTS_V2_GOLDEN=1.
+"""
+import copy
 import os
 import tempfile
 import unittest
 from pathlib import Path
 
 FIX = Path(__file__).parent / "fixtures" / "shorts_v2"
+STATIC = Path(__file__).parent / "fixtures" / "shorts_v2_static"
 CARD = {"cve_id": "CVE-2025-12345", "cvss": 9.8, "severity": "Critical", "products": ["Acme VPN", "Acme Edge"],
         "exploited": True, "patch_available": True}
 SCAM = {"type": "scam", "channel": "sms", "sender": "Toll Services", "body": "Final notice: you owe $4.15 in unpaid "
@@ -47,8 +53,8 @@ class ShortsV2AssGolden(unittest.TestCase):
             os.environ["APP_DIR"] = self._old
         self._tmp.cleanup()
 
-    def cases(self):
-        b, ch, cfg, w = self.c.build_ass, self.chunks, self.cfg, self.words
+    def cases(self, cfg):
+        b, ch, w = self.c.build_ass, self.chunks, self.words
         common = dict(words=w, keywords=["w3"], beats=[0.0, 2.0, 16.0, 30.0, 36.0], badge="SCAM OF THE WEEK #4",
                       hook_text="Fake toll texts are back")
         return {
@@ -61,9 +67,19 @@ class ShortsV2AssGolden(unittest.TestCase):
                 worry=dict(WORRY, action="")),
         }
 
-    def test_golden(self):
+    def test_golden_static(self):
+        # Motion off must reproduce the pre-motion v2 bytes. These fixtures are never regenerated.
+        cfg = copy.deepcopy(self.cfg)
+        cfg.raw["shorts_v2"]["motion"] = False
+        for name, fn in self.cases(cfg).items():
+            with self.subTest(case=name):
+                got = fn()
+                self.assertEqual(got, (STATIC / f"{name}.ass").read_bytes().decode("utf-8"))
+
+    def test_golden_motion(self):
+        # Config as loaded (motion on). Regenerate only with REGEN_SHORTS_V2_GOLDEN=1.
         regen = os.environ.get("REGEN_SHORTS_V2_GOLDEN") == "1"
-        for name, fn in self.cases().items():
+        for name, fn in self.cases(self.cfg).items():
             with self.subTest(case=name):
                 got = fn()
                 path = FIX / f"{name}.ass"

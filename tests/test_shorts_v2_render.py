@@ -93,6 +93,116 @@ class RenderCuts(unittest.TestCase):
         self.assertEqual(calls[0], calls[1])
 
 
+class RenderBlur(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.cfg = mk_cfg()
+
+    def test_none_and_empty_identical(self):
+        for kw in ({}, {"cuts": [2.0, 6.5], "punch_scale": 1.08}):
+            a = capture_argv(self.cfg, self.tmp, **kw)
+            self.assertEqual(a, capture_argv(self.cfg, self.tmp, blur_windows=None, **kw))
+            self.assertEqual(a, capture_argv(self.cfg, self.tmp, blur_windows=[], **kw))
+            self.assertNotIn("gblur", fgraph(a))
+
+    def test_windows_graph(self):
+        g = fgraph(capture_argv(self.cfg, self.tmp, blur_windows=[(3.0, 7.5), (8.0, 9.0)], cuts=[2.0]))
+        self.assertEqual(g.count("gblur@sb=sigma"), 1)
+        self.assertIn("between(t,3.000,7.500)+between(t,8.000,9.000)", g)
+        self.assertIn("[bg]sendcmd=c='3.000 gblur@sb sigma 0.30,gblur@sb sigmaV 0.30;", g)
+        # both axes must be driven by every command (gblur reads sigmaV only at init)
+        self.assertEqual(g.count("gblur@sb sigmaV"), g.count(" gblur@sb sigma ") )
+        self.assertTrue(g.endswith("[bgb];[bgb]format=yuv420p,ass=a.ass[v];[2:a]apad=pad_dur=0.6[a]") or
+                        "[bgb]format=yuv420p,ass=" in g)
+        times = [float(t) for t in re.findall(r"(\d+\.\d{3}) gblur@sb sigma", g)]
+        self.assertEqual(times, sorted(times))
+        self.assertEqual(len(times), len(set(times)))
+        sig = [float(x) for x in re.findall(r"sigma (\d+\.\d+)", g)]
+        self.assertTrue(all(0.3 <= x <= 14.0 for x in sig))
+        self.assertEqual(max(sig), 14.0)
+
+    def test_clamp_merge_cap(self):
+        g = fgraph(capture_argv(self.cfg, self.tmp, blur_windows=[(-5, 2), (1.5, 4), (9, 99)]))
+        self.assertIn("between(t,0.000,4.000)+between(t,9.000,10.600)", g)
+        many = [(i * 1.5, i * 1.5 + 1.0) for i in range(8)]
+        g = fgraph(capture_argv(self.cfg, self.tmp, blur_windows=many))
+        self.assertEqual(g.count("between("), 6)
+
+    def test_watermark_uses_bgb(self):
+        logo = Path(self.tmp) / "logo.png"
+        logo.write_bytes(b"x")
+        with mock.patch("cybershorts.render._watermark_path", lambda cfg: logo), \
+                mock.patch("cybershorts.render._logo_ok", lambda p: True):
+            calls = []
+
+            def run(cmd, *a, **k):
+                if cmd[0] == "ffprobe":
+                    return subprocess.CompletedProcess(cmd, 0, "10.0\n", "")
+                calls.append(cmd)
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            clip = Path(self.tmp) / "c.mp4"
+            clip.write_bytes(b"x")
+            ass = Path(self.tmp) / "a.ass"
+            ass.write_text("x")
+            with mock.patch("cybershorts.render.subprocess.run", run):
+                render.render(self.cfg, "a.wav", ass, [clip], Path(self.tmp) / "o.mp4",
+                              blur_windows=[(3, 6)])
+        g = fgraph(calls[0])
+        self.assertIn("[bgb][wm]overlay", g)
+        self.assertNotIn("[bg][wm]", g)
+
+    def test_config_sigma_ramp(self):
+        cfg = mk_cfg({"shorts_v2": {"blur_sigma": 20, "blur_ramp_s": 0.2}})
+        g = fgraph(capture_argv(cfg, self.tmp, blur_windows=[(3.0, 7.0)]))
+        self.assertIn("sigma 20.00", g)
+        self.assertEqual(len(re.findall(r"\d gblur@sb sigma ", g)), 14)  # n=6: 7 in + 7 out
+        self.assertEqual(len(re.findall(r"\d gblur@sb sigma \d+\.\d+,gblur@sb sigmaV ", g)), 14)
+
+    def test_ramp_spans_window_exactly(self):
+        g = fgraph(capture_argv(self.cfg, self.tmp, blur_windows=[(3.0, 7.5)]))
+        times = [float(x) for x in re.findall(r"(\d+\.\d{3}) gblur@sb sigma", g)]
+        self.assertEqual(times[0], 3.0)
+        self.assertEqual(times[-1], 7.5)
+        self.assertEqual(times, sorted(times))
+        self.assertTrue(all(3.0 <= x <= 7.5 for x in times))
+        # the in-ramp reaches full sigma at s + ramp, the out-ramp starts at e - ramp
+        full = [x for x, sg in zip(times, re.findall(r"sigma (\d+\.\d+),", g)) if float(sg) == 14.0]
+        self.assertAlmostEqual(min(full), 3.35, places=2)
+        self.assertAlmostEqual(max(full), 7.15, places=2)
+
+    def test_bad_config_falls_back(self):
+        base = fgraph(capture_argv(self.cfg, self.tmp, blur_windows=[(3.0, 7.0)]))
+        for sg, rp in (("abc", "x"), (None, None), (float("nan"), float("nan"))):
+            cfg = mk_cfg({"shorts_v2": {"blur_sigma": sg, "blur_ramp_s": rp}})
+            self.assertEqual(fgraph(capture_argv(cfg, self.tmp, blur_windows=[(3.0, 7.0)])), base)
+
+    def test_config_clamped(self):
+        cfg = mk_cfg({"shorts_v2": {"blur_sigma": 500, "blur_ramp_s": 9}})
+        g = fgraph(capture_argv(cfg, self.tmp, blur_windows=[(3.0, 7.0)]))
+        self.assertEqual(max(float(x) for x in re.findall(r"sigma (\d+\.\d+)", g)), 40.0)
+        self.assertIn("4.000 gblur@sb", g)  # ramp clamped to 1.0 s -> full sigma at 3 + 1
+        cfg = mk_cfg({"shorts_v2": {"blur_sigma": -3, "blur_ramp_s": 0}})
+        g = fgraph(capture_argv(cfg, self.tmp, blur_windows=[(3.0, 7.0)]))
+        self.assertEqual(max(float(x) for x in re.findall(r"sigma (\d+\.\d+)", g)), 1.0)
+        self.assertIn("3.100 gblur@sb sigma 1.00", g)  # ramp floor 0.1 s
+
+    def test_no_broll_ignores_windows(self):
+        ass = Path(self.tmp) / "a.ass"
+        ass.write_text("x")
+        calls = []
+
+        def run(cmd, *a, **k):
+            if cmd[0] == "ffprobe":
+                return subprocess.CompletedProcess(cmd, 0, "10.0\n", "")
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        with mock.patch("cybershorts.render.subprocess.run", run):
+            render.render(self.cfg, "a.wav", ass, None, Path(self.tmp) / "o.mp4", watermark=False)
+            render.render(self.cfg, "a.wav", ass, None, Path(self.tmp) / "o.mp4", watermark=False,
+                          blur_windows=[(3, 6)])
+        self.assertEqual(calls[0], calls[1])
+
+
 class SceneSfx(unittest.TestCase):
     def setUp(self):
         self.cfg = mk_cfg()
@@ -154,6 +264,54 @@ class RealRender(unittest.TestCase):
         fr.mkdir(exist_ok=True)
         for n, t in (("a", 2.4), ("b", 2.6)):
             ff("-ss", str(t), "-i", str(out), "-frames:v", "1", str(fr / f"{n}.png"))
+
+
+@unittest.skipUnless(HAVE_FF, "ffmpeg missing")
+class RealBlur(unittest.TestCase):
+    def test_real_blur_differs_mid_window(self):
+        tmp = Path(tempfile.mkdtemp())
+
+        def ff(*a):
+            subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", *a], check=True)
+        clip = tmp / "c.mp4"
+        ff("-f", "lavfi", "-i", "color=c=black:s=540x960:r=30:d=8,drawbox=x=170:y=380:w=200:h=200:color=white:t=fill", "-pix_fmt", "yuv420p", str(clip))
+        wav = tmp / "a.wav"
+        ff("-f", "lavfi", "-i", "sine=f=440:d=8", str(wav))
+        ass = tmp / "a.ass"
+        ass.write_text("[Script Info]\nScriptType: v4.00+\nPlayResX: 540\nPlayResY: 960\n\n"
+                       "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, Alignment\n"
+                       "Style: Default,Arial,40,&H00FFFFFF,2\n\n[Events]\nFormat: Layer, Start, End, "
+                       "Style, Text\n")
+        outs = {}
+        for name, bw in (("p", None), ("b", [(2.0, 6.0)])):
+            outs[name] = tmp / f"{name}.mp4"
+            render.render(mk_cfg(), wav, ass, [clip], outs[name], watermark=False, blur_windows=bw)
+        self.assertAlmostEqual(render.probe_duration(outs["b"]), 8.0 + render.PAD_SECONDS, delta=0.1)
+
+        def frame(n, t):
+            return subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", str(t), "-i", str(outs[n]),
+                                   "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                                  capture_output=True).stdout
+        self.assertNotEqual(frame("p", 4.0), frame("b", 4.0))
+        self.assertEqual(frame("p", 0.5)[:2000], frame("b", 0.5)[:2000])
+
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("numpy missing")
+
+        def sharp(n, t):  # steepest step along x (vertical edges) and along y (horizontal edges)
+            a = np.frombuffer(frame(n, t), np.uint8).reshape(1920, 1080).astype(float)
+            return np.abs(np.diff(a, axis=1)).max(), np.abs(np.diff(a, axis=0)).max()
+        px, py = sharp("p", 4.0)
+        bx, by = sharp("b", 4.0)
+        self.assertGreater(min(px, py), 100)  # hard white box edges in both directions
+        self.assertLess(bx, 0.25 * px)  # horizontal blur
+        self.assertLess(by, 0.25 * py)  # vertical blur: sigmaV must follow sigma
+        mx, my = sharp("b", 2.15)  # mid-ramp: both axes partly blurred
+        self.assertLess(mx, px)
+        self.assertLess(my, py)
+        self.assertGreater(my, by)
 
 
 if __name__ == "__main__":

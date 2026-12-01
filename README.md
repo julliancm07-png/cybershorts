@@ -241,6 +241,8 @@ Shorts v2 adds motion scenes, a Worry Meter and faster cuts to each Short.
 - **Punch-ins.** Long beats are split into cuts of at most `shorts_v2.cut_max_s` seconds, and every other cut zooms slightly (`shorts_v2.punch_scale`).
 - **Captions** sit lower (`shorts_v2.caption_y`, 0.77) for the whole video whenever v2 is on, so they never sit on top of the scenes. A dark scrim (from y=210, below the watermark) dims only the footage behind a scene; captions, handle and title stay at full brightness.
 
+Graphics glide in and out with easing (`shorts_v2.motion`, timings in `ease_in_ms`, `ease_out_ms`, `stagger_ms`, `slide_px`), and the footage softly blurs behind them (`blur_behind`, `blur_sigma`, `blur_ramp_s`). Set `motion: false` for the static v2 look, or `blur_behind: false` to keep the footage sharp.
+
 The LLM result is saved on the draft, so `/redo` and re-renders reuse it and do not call the model again. If the call fails or times out, the Short renders plainly.
 
 Other keys: `shorts_v2.model` (empty = `llm.model`), `timeout_seconds`, `min_scene_s`, `max_scene_s`, `footage_gap_s`, `max_cover`, `worry_min_s`, `worry_max_s`, `scrim_opacity`, `punch_in`, `scene_sfx` (a card sound effect as each scene starts).

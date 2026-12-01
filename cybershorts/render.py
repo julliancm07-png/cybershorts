@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import subprocess
 from pathlib import Path
 
@@ -101,6 +102,64 @@ def _cut_graph(segs, clips, cuts, punch_scale, w, h, fps, darken, ken_burns):
     return graph, labels, inputs
 
 
+MAX_BLUR_WINDOWS = 6
+BLUR_FLOOR = 0.3
+
+
+def _norm_windows(windows, total: float) -> list[tuple[float, float]]:
+    """Clamp to [0, total], drop empties, merge overlaps, cap at MAX_BLUR_WINDOWS."""
+    spans = []
+    for win in windows or []:
+        s, e = float(win[0]), float(win[1])
+        s, e = max(0.0, s), min(total, e)
+        if e - s >= 0.05:
+            spans.append((s, e))
+    spans.sort()
+    merged: list[list[float]] = []
+    for s, e in spans:
+        if merged and s <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], e)
+        else:
+            merged.append([s, e])
+    return [(s, e) for s, e in merged][:MAX_BLUR_WINDOWS]
+
+
+def _bounded(cfg: Config, key: str, default: float, lo: float, hi: float) -> float:
+    try:
+        v = float(cfg.get(key, default))
+    except (TypeError, ValueError):
+        return default
+    if v != v or v in (float("inf"), float("-inf")):
+        return default
+    return min(hi, max(lo, v))
+
+
+def _blur_filter(windows: list[tuple[float, float]], sigma: float, ramp: float, fps: int) -> str:
+    """`sendcmd` sigma ramps + timeline-enabled `gblur@sb`; the ';' between commands sits inside
+    the single-quoted c='...', so it does not clash with the filtergraph ';' separator."""
+    cmds: dict[str, tuple[float, float]] = {}
+
+    def add(t: float, sg: float) -> None:
+        cmds[f"{t:.3f}"] = (t, max(BLUR_FLOOR, sg))
+
+    for s, e in windows:
+        r = max(0.0, min(ramp, (e - s) / 2))
+        n = max(1, math.ceil(r * fps))
+        if r <= 0:
+            add(s, sigma)
+            add(e, BLUR_FLOOR)
+            continue
+        for k in range(n + 1):  # ramps span exactly [s, s+r] and [e-r, e]
+            add(s + k * r / n, sigma * (k / n) ** 0.5)
+        for k in range(n + 1):
+            add(e - r + k * r / n, sigma * (1 - (k / n) ** 2))
+    ordered = sorted(cmds.values())
+    # gblur reads sigmaV only at init, so both axes are sent for every step (',' joins same-time commands)
+    cmd_s = ";".join(f"{t:.3f} gblur@sb sigma {sg:.2f},gblur@sb sigmaV {sg:.2f}" for t, sg in ordered)
+    en = "+".join(f"between(t,{s:.3f},{e:.3f})" for s, e in windows)
+    return f"sendcmd=c='{cmd_s}',gblur@sb=sigma={BLUR_FLOOR}:steps=1:enable='{en}'"
+
+
 def _watermark_path(cfg: Config) -> Path | None:
     wm = cfg.get("branding.watermark", "brand/logo.png")
     if not wm:
@@ -128,7 +187,8 @@ def _logo_ok(path: Path) -> bool:
 def render(cfg: Config, audio_wav: Path | str, ass_path: Path | str,
            broll: Path | str | list[Path | str] | None, out_mp4: Path | str, *,
            beats: list[float] | None = None, watermark: bool = True,
-           cuts: list[float] | None = None, punch_scale: float = 1.0) -> Path:
+           cuts: list[float] | None = None, punch_scale: float = 1.0,
+           blur_windows: list[tuple[float, float]] | None = None) -> Path:
     w = int(cfg.get("video.width", 1080))
     h = int(cfg.get("video.height", 1920))
     fps = int(cfg.get("video.fps", 30))
@@ -155,6 +215,7 @@ def render(cfg: Config, audio_wav: Path | str, ass_path: Path | str,
     inputs: list[str] = []
     graph: list[str] = []
     n_inputs = 0
+    base = "bg"
     if clips:
         segs = _segments(beats, len(clips), total)
         labels = []
@@ -182,6 +243,12 @@ def render(cfg: Config, audio_wav: Path | str, ass_path: Path | str,
             labels.append(f"[c{i}]")
         graph.append(f"{''.join(labels)}concat=n={len(labels)}:v=1:a=0[bg]")
         n_inputs = len(segs)
+        bw_list = _norm_windows(blur_windows, total)
+        if bw_list:
+            graph.append("[bg]" + _blur_filter(
+                bw_list, _bounded(cfg, "shorts_v2.blur_sigma", 14.0, 1.0, 40.0),
+                _bounded(cfg, "shorts_v2.blur_ramp_s", 0.35, 0.1, 1.0), fps) + "[bgb]")
+            base = "bgb"
     else:
         inputs += ["-f", "lavfi", "-i", f"color=c=0x0b1020:s={w}x{h}:r={fps}"]
         graph.append("[0:v]setsar=1[bg]")
@@ -191,13 +258,13 @@ def render(cfg: Config, audio_wav: Path | str, ass_path: Path | str,
     if wm and not _logo_ok(wm):
         log.warning("Watermark %s is not a valid image; rendering without it", wm)
         wm = None
-    last = "bg"
+    last = base
     if wm:
         size = int(cfg.get("branding.watermark_size", 150))
         opacity = float(cfg.get("branding.watermark_opacity", 0.85))
         inputs += ["-i", str(wm)]
         graph.append(f"[{n_inputs}:v]scale={size}:-1,format=rgba,colorchannelmixer=aa={opacity:.2f}[wm]")
-        graph.append("[bg][wm]overlay=x=W-w-36:y=36[ov]")
+        graph.append(f"[{base}][wm]overlay=x=W-w-36:y=36[ov]")
         last = "ov"
         n_inputs += 1
     graph.append(f"[{last}]format=yuv420p,ass={ass.name}[v]")

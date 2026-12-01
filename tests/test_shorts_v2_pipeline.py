@@ -54,7 +54,7 @@ class RenderWiring(Base):
         def rend(cfg, audio, assf, clips, out, **k):
             n["r"] += 1
             self.rend.append((clips, k))
-            if render_fail_first and n["r"] == 1:
+            if render_fail_first and n["r"] <= int(render_fail_first):
                 raise RuntimeError("boom")
             Path(out).write_bytes(b"fake")
 
@@ -138,6 +138,7 @@ class RenderWiring(Base):
         self.tg.send_video.assert_called_once()
 
     def test_broll_retry_passes_no_cuts(self):
+        self.cfg.raw.setdefault("shorts_v2", {})["motion"] = False  # blur-less: first retry is the b-roll one
         did = self._draft({"shorts_v2": V2})
         self._render(did, broll=True, render_fail_first=True)
         self.assertEqual(len(self.rend), 2)
@@ -145,6 +146,51 @@ class RenderWiring(Base):
         self.assertIsNone(self.rend[1][0])
         self.assertNotIn("cuts", self.rend[1][1])
         self.assertNotIn("punch_scale", self.rend[1][1])
+
+    def _v2cfg(self, **kw):
+        self.cfg.raw.setdefault("shorts_v2", {}).update(kw)
+
+    def test_blur_windows_passed_when_motion_blur_and_clips(self):
+        self._v2cfg(motion=True, blur_behind=True)
+        self._render(self._draft({"shorts_v2": V2}), broll=True)
+        from cybershorts import shorts_scenes
+        self.assertEqual(self.rend[0][1]["blur_windows"],
+                         shorts_scenes.blur_windows(SCHED["scenes"], SCHED["worry"]))
+        self.assertTrue(self.rend[0][1]["blur_windows"])
+
+    def test_no_blur_windows_when_motion_off_blur_off_or_no_clips(self):
+        for kw, broll in (({"motion": False}, True), ({"motion": True, "blur_behind": False}, True),
+                          ({"motion": True, "blur_behind": True}, False)):
+            with self.subTest(kw=kw, broll=broll):
+                self._v2cfg(**kw)
+                self._render(self._draft({"shorts_v2": V2}), broll=broll)
+                self.assertNotIn("blur_windows", self.rend[0][1])
+                self.assertEqual(self.rend[0][1]["cuts"], [1.5, 3.0])
+
+    def test_no_blur_windows_without_v2(self):
+        self._v2cfg(motion=True, blur_behind=True)
+        self._render(self._draft(), broll=True)
+        self.assertNotIn("blur_windows", self.rend[0][1])
+
+    def test_blur_failure_retries_without_blur_keeping_cuts_and_clips(self):
+        self._v2cfg(motion=True, blur_behind=True)
+        self._render(self._draft({"shorts_v2": V2}), broll=True, render_fail_first=True)
+        self.assertEqual(len(self.rend), 2)
+        self.assertIn("blur_windows", self.rend[0][1])
+        self.assertNotIn("blur_windows", self.rend[1][1])
+        self.assertEqual(self.rend[1][1]["cuts"], [1.5, 3.0])
+        self.assertIsNotNone(self.rend[1][0])  # still has b-roll
+
+    def test_blur_then_broll_retry_order(self):
+        self._v2cfg(motion=True, blur_behind=True)
+        self._render(self._draft({"shorts_v2": V2}), broll=True, render_fail_first=2)
+        self.assertEqual(len(self.rend), 3)
+        self.assertIn("blur_windows", self.rend[0][1])
+        self.assertIsNotNone(self.rend[1][0])
+        self.assertNotIn("blur_windows", self.rend[1][1])
+        self.assertIsNone(self.rend[2][0])
+        self.assertNotIn("cuts", self.rend[2][1])
+        self.assertNotIn("blur_windows", self.rend[2][1])
 
     def test_broll_off_still_cuts_and_scenes(self):
         self.cfg.raw.setdefault("broll", {})["provider"] = "none"
@@ -156,7 +202,6 @@ class RenderWiring(Base):
         did = self._draft({"shorts_v2": V2, "data_card": {"cve_id": "CVE-2025-1", "cvss": 9.8}})
         sched = dict(SCHED, scenes=[{"type": "cve", "s": 3.0, "e": 5.0}])
         calls = {"n": 0}
-        real = Path.write_text
 
         def boom(*a, **k):
             calls["n"] += 1
@@ -300,6 +345,32 @@ class MakeDraft(Base):
         data = self._run()
         self.llm.assert_not_called()
         self.assertNotIn("shorts_v2", data)
+
+
+
+
+class TitleFades(unittest.TestCase):
+    def _ass(self, motion):
+        from cybershorts import captions, config
+        cfg = config.load()
+        cfg.raw.setdefault("shorts_v2", {})["motion"] = motion
+        scenes = [{"type": "scam", "s": 4.0, "e": 6.0}]
+        worry = {"level": 3, "s": 12.0, "e": 14.0}
+        beats = [0.0, 8.0, 16.0, 20.0]
+        return captions.build_ass([], cfg, "Big flaw", "@h", 20.0, beats=beats,
+                                  scenes=scenes, worry=worry)
+
+    def _titles(self, ass):
+        return [ln for ln in ass.splitlines() if ",Title,," in ln]
+
+    def test_motion_on_fades_at_hide_edges(self):
+        t = self._titles(self._ass(True))
+        self.assertTrue(any("\\fad(0,250)" in x for x in t))
+        self.assertTrue(any("\\fad(250,0)" in x for x in t))
+        self.assertTrue(any("\\fad(250,250)" in x for x in t))
+
+    def test_motion_off_has_no_title_fades(self):
+        self.assertFalse(any("\\fad" in x for x in self._titles(self._ass(False))))
 
 
 if __name__ == "__main__":

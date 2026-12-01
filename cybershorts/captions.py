@@ -668,10 +668,18 @@ def build_ass(chunks: list[Chunk], cfg: Config, title: str, handle: str, duratio
                         nxt.append((he, b))
                 segs = nxt
             segs = [(a, b) for a, b in segs if b - a >= 2.0]  # no title flicker between scenes
+        fade_hide = []
+        if v2:
+            from . import shorts_scenes
+            if shorts_scenes.motion_cfg(cfg) is not None:
+                fade_hide = hide
         for a, b in segs:
+            fin = any(abs(he - a) < 1e-6 for _, he in fade_hide)  # reappears after a hide window
+            fout = any(abs(hs - b) < 1e-6 for hs, _ in fade_hide)  # hides at a window start
+            tag = f"{{\\fad({250 if fin else 0},{250 if fout else 0})}}" if (fin or fout) else ""
             lines.append(
                 f"Dialogue: 0,{format_ass_time(a)},{format_ass_time(b)},Title,,0,0,0,,"
-                f"{_escape(title.upper())}\n"
+                f"{tag}{_escape(title.upper())}\n"
             )
     if handle:
         handle_end = format_ass_time(beats[-1]) if show_end_card else end_all

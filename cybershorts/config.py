@@ -303,6 +303,14 @@ DEFAULTS: dict[str, Any] = {
         "punch_scale": 1.08,
         "cut_max_s": 3.0,
         "scene_sfx": True,
+        "motion": True,
+        "ease_in_ms": 350,
+        "ease_out_ms": 300,
+        "stagger_ms": 70,
+        "slide_px": 60,
+        "blur_behind": True,
+        "blur_sigma": 14,
+        "blur_ramp_s": 0.35,
     },
 }
 

@@ -6,11 +6,13 @@ from __future__ import annotations
 
 import math
 import re
+from dataclasses import dataclass
 
 from . import captions, recap_scenes as RS
 from .recap_scenes import BAR, Box, LINE_H, Theme, ev, fit_text, rr, tx
 
-__all__ = ["scrim", "vscam", "vflow", "BOXES", "VBUILDERS", "worry_meter", "events", "schedule", "BAND"]
+__all__ = ["scrim", "vscam", "vflow", "BOXES", "VBUILDERS", "worry_meter", "events", "schedule", "BAND",
+           "Motion", "motion_cfg", "animate", "blur_windows"]
 
 BAND = (280, 1300)
 WHITE, GREY = "&HFFFFFF&", "&HDDDDDD&"
@@ -27,19 +29,280 @@ def _clean(lines) -> list[str]:
     return [x for x in lines if x]
 
 
+# ---------------------------------------------------------------- motion
+@dataclass(frozen=True)
+class Motion:
+    in_ms: int
+    out_ms: int
+    stagger_ms: int
+    slide_px: float
+    rise_px: float  # round(0.4 * slide_px)
+
+
+def motion_cfg(cfg) -> Motion | None:
+    """Motion settings, or None unless ``shorts_v2.motion`` is exactly True (missing key = static)."""
+    try:
+        if cfg.get("shorts_v2.motion", False) is not True:
+            return None
+
+        def num(key, default, lo, hi):
+            try:
+                v = float(cfg.get(f"shorts_v2.{key}", default))
+            except (TypeError, ValueError):
+                v = float(default)
+            if v != v:
+                v = float(default)
+            return min(hi, max(lo, v))
+
+        slide = num("slide_px", 60, 0, 120)
+        return Motion(int(round(num("ease_in_ms", 350, 150, 800))), int(round(num("ease_out_ms", 300, 150, 600))),
+                      int(round(num("stagger_ms", 70, 0, 150))), slide, float(round(0.4 * slide)))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+_ARM = 20000  # far \org distance, px: eased \frz around it is a clean vertical shift (probed in libass)
+_NOSLIDE = "\\noslide"  # inert marker from worry_meter: fade only, no slide, no stagger; stripped by animate
+_DLG = re.compile(r"^Dialogue: (\d+),([^,]+),([^,]+),Default,,0,0,0,,\{([^{}]*)\}(.*)$", re.S)
+_POS = re.compile(r"\\pos\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)")
+_MOVE = re.compile(r"\\move\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*"
+                   r"(?:,\s*(-?\d+)\s*,\s*(-?\d+)\s*)?\)")
+_AN = re.compile(r"\\an(\d)")
+_FAD = re.compile(r"\\fad\(\s*(\d+)\s*,\s*(\d+)\s*\)")
+_CLIP = re.compile(r"\\clip\(\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*\)")
+_NUM = re.compile(r"-?\d+(?:\.\d+)?")
+_POP_IN = re.compile(r"\\fscx(\d+)\\fscy(\d+)\\t\(0,(\d+),\\fscx100\\fscy100\)")
+_POP_OVER = re.compile(r"\\t\(0,(\d+),\\fscx(\d+)\\fscy(\d+)\)\\t\(\1,(\d+),\\fscx100\\fscy100\)")
+_PANEL_AREA = 120_000
+
+
+def _cs(t: str) -> int:
+    h, m, rest = t.strip().split(":")
+    sec, c = rest.split(".")
+    return ((int(h) * 60 + int(m)) * 60 + int(sec)) * 100 + int(c.ljust(2, "0")[:2])
+
+
+def _fmt_cs(cs: int) -> str:
+    h, rem = divmod(max(0, cs), 360000)
+    m, rem = divmod(rem, 6000)
+    s, c = divmod(rem, 100)
+    return f"{h}:{m:02d}:{s:02d}.{c:02d}"
+
+
+def _n(v: float) -> str:
+    return str(int(round(v))) if abs(v - round(v)) < 1e-9 else f"{v:.1f}"
+
+
+def _deg(px: float) -> str:
+    return f"{px / _ARM * 57.29578:.5f}"
+
+
+class _Ln:
+    __slots__ = ("i", "layer", "st", "en", "block", "rest", "x", "y", "an", "move", "clip", "panel", "chain",
+                 "box", "noslide")
+
+    def __init__(self, i, layer, st, en, block, rest):
+        self.i, self.layer, self.st, self.en, self.block, self.rest = i, layer, st, en, block, rest
+        self.chain = None  # "head" | "mid" | "tail"
+        self.move = None
+        self.panel = False
+        self.box = None  # absolute (x0, y0, x1, y1) of a \p1 drawing
+        self.noslide = False
+
+
+def _parse(i: int, line: str) -> _Ln | None:
+    mt = _DLG.match(line) if isinstance(line, str) else None
+    if not mt:
+        return None
+    ln = _Ln(i, int(mt.group(1)), _cs(mt.group(2)), _cs(mt.group(3)), mt.group(4), mt.group(5))
+    blk = ln.block
+    mv, ps = _MOVE.search(blk), _POS.search(blk)
+    if mv:
+        x1, y1, x2, y2 = (float(mv.group(k)) for k in range(1, 5))
+        t1 = int(mv.group(5)) if mv.group(5) is not None else 0
+        t2 = int(mv.group(6)) if mv.group(6) is not None else 0
+        ln.move = (x1, y1, x2, y2, t1, t2, mv.group(0))
+        ln.x, ln.y = x2, y2
+    elif ps:
+        ln.x, ln.y = float(ps.group(1)), float(ps.group(2))
+    else:
+        return None
+    a = _AN.search(blk)
+    ln.an = int(a.group(1)) if a else 7
+    ln.clip = bool(_CLIP.search(blk))
+    if _NOSLIDE in blk:
+        ln.noslide = True
+        ln.block = blk = blk.replace(_NOSLIDE, "")
+    if re.search(r"\\p[1-9]", blk):
+        nums = [float(v) for v in _NUM.findall(ln.rest.split("{", 1)[0])]
+        xs, ys = nums[0::2], nums[1::2]
+        if xs and ys:
+            w, h = max(xs) - min(xs), max(ys) - min(ys)
+            ln.panel = w * h >= _PANEL_AREA
+            col, row = (ln.an - 1) % 3, (ln.an - 1) // 3  # 0 left/centre/right, 0 bottom/middle/top
+            x0 = ln.x + min(xs) if col == 0 else ln.x - w / 2 if col == 1 else ln.x - w
+            y0 = ln.y + min(ys) if row == 2 else ln.y - h / 2 if row == 1 else ln.y - h
+            ln.box = (x0, y0, x0 + w, y0 + h)
+    return ln
+
+
+def _tame_pops(blk: str) -> str:
+    def solo(mt):
+        v = int(mt.group(1))
+        if v >= 100:
+            return mt.group(0)
+        k = max(v, 88)
+        return f"\\fscx{k}\\fscy{k}\\t(0,{max(int(mt.group(3)), 300)},0.5,\\fscx100\\fscy100)"
+
+    blk = _POP_IN.sub(solo, blk)
+    return _POP_OVER.sub(lambda mt: f"\\fscx88\\fscy88\\t(0,{max(int(mt.group(4)), 300)},0.5,"
+                                    f"\\fscx100\\fscy100)", blk)
+
+
+def _set_fad(blk: str, fin: int, fout: int) -> str:
+    new = f"\\fad({fin},{fout})"
+    if _FAD.search(blk):
+        seen = []
+
+        def rep(mt):
+            if seen:
+                return ""
+            seen.append(1)
+            return new
+
+        return _FAD.sub(rep, blk)
+    return blk[:-3] + new + "\\p1" if blk.endswith("\\p1") else blk + new
+
+
+def _apply(ln: _Ln, m: Motion, e_cs: int, *, delay_cs: int, chain: str | None) -> str:
+    blk = ln.block
+    st = ln.st + delay_cs
+    T = max(1, (ln.en - st) * 10)
+    exits = ln.en >= e_cs - 1 and chain in (None, "tail")
+    out = min(m.out_ms, T // 2) if exits else 0
+    inn = min(m.in_ms, max(1, T - out))
+    old_fad = _FAD.search(blk)
+    fin = min(int(round(0.8 * inn)), max(0, T - out))
+    dy, d = 0.0, inn
+    anchor = ln.move[6] if ln.move else _POS.search(blk).group(0)
+    if not ln.clip and not ln.noslide and chain is None and m.slide_px > 0:
+        if ln.move is None:
+            dy = m.slide_px
+        else:
+            x1, y1, x2, y2, t1, t2, _ = ln.move
+            if x1 == x2 and y1 > y2:
+                dy, d = y1 - y2, min(max(m.in_ms, t2 - t1), T)
+                anchor_new = f"\\pos({_n(x2)},{_n(y2)})"
+                blk = blk.replace(anchor, anchor_new, 1)
+                anchor = anchor_new
+    ins = ""
+    if dy > 0:
+        ins = f"\\org({_n(ln.x - _ARM)},{_n(ln.y)})\\frz-{_deg(dy)}\\t(0,{d},0.5,\\frz0)"
+    if exits and m.rise_px > 0:
+        if dy <= 0:
+            ins += f"\\org({_n(ln.x - _ARM)},{_n(ln.y)})"
+        ins += f"\\t({T - out},{T},2,\\frz{_deg(m.rise_px)})"
+        if ln.clip:
+            # the exit clip \t must come after the builder's own \clip / \t(..\clip..), or it is overridden
+            last = list(_CLIP.finditer(blk))[-1]
+            pos = last.end() + (1 if blk[last.end():last.end() + 1] == ")" else 0)
+            x0, y0, x1, y1 = (int(v) for v in last.groups())
+            cl = f"\\t({T - out},{T},2,\\clip({x0},{y0 - int(round(m.rise_px))},{x1},{y1}))"
+            blk = blk[:pos] + cl + blk[pos:]
+    if ins:
+        blk = blk.replace(anchor, anchor + ins, 1)
+    if chain == "head" and old_fad and fin == int(round(0.8 * inn)):
+        fin = min(int(old_fad.group(1)), max(0, T - out))
+    blk = _set_fad(blk, fin if chain != "tail" else 0, out)
+    blk = _tame_pops(blk)
+    return (f"Dialogue: {ln.layer},{_fmt_cs(st)},{_fmt_cs(ln.en)},Default,,0,0,0,,{{{blk}}}{ln.rest}")
+
+
+def animate(lines: list[str], s: float, e: float, m: Motion) -> list[str]:
+    """Add entrance/exit motion to builder lines (pure; returns ``lines`` unchanged on any internal error)."""
+    try:
+        return _animate(list(lines), s, e, m)
+    except Exception:  # noqa: BLE001
+        return [ln.replace(_NOSLIDE, "") if isinstance(ln, str) else ln for ln in lines]
+
+
+def _cap_delay(p: _Ln, ms: float, m: Motion) -> int:
+    """Stagger delay in cs: at most 4 steps and never more than the line can spare."""
+    dur = (p.en - p.st) / 100
+    d = min(ms / 1000, 4 * m.stagger_ms / 1000, max(0.0, dur - (m.in_ms + m.out_ms) / 1000 - 0.05))
+    return int(round(d * 100))
+
+
+def _animate(lines: list[str], s: float, e: float, m: Motion) -> list[str]:
+    out = list(lines)
+    e_cs = int(round(float(e) * 100))
+    parsed = [p for p in (_parse(i, ln) for i, ln in enumerate(lines)) if p is not None]
+    # chains: same layer/anchor/an, each line ending where the next starts
+    groups: dict[tuple, list[_Ln]] = {}
+    for p in parsed:
+        groups.setdefault((p.layer, p.x, p.y, p.an), []).append(p)
+    for g in groups.values():
+        g.sort(key=lambda p: (p.st, p.i))
+        run = [g[0]]
+        for p in g[1:] + [None]:
+            if p is not None and run[-1].en == p.st:
+                run.append(p)
+                continue
+            if len(run) >= 2:
+                for k, q in enumerate(run):
+                    q.chain = "head" if k == 0 else "tail" if k == len(run) - 1 else "mid"
+            run = [p] if p is not None else []
+    # stagger ranks per start time (non-chain, sliding lines); fade-only lines never wait
+    by_start: dict[int, list[_Ln]] = {}
+    for p in parsed:
+        if p.chain is None and not p.noslide:
+            by_start.setdefault(p.st, []).append(p)
+    delay: dict[int, int] = {}
+    for grp in by_start.values():
+        has_panel = any(p.panel for p in grp)
+        ys = sorted({int(p.y // 48) for p in grp if not p.panel})
+        for p in grp:
+            rank = 0 if p.panel else ys.index(int(p.y // 48)) + (1 if has_panel else 0)
+            delay[p.i] = _cap_delay(p, rank * m.stagger_ms, m)
+    # text never starts before the drawing (card) it sits on, whatever its y bucket
+    boxes = [q for q in parsed if q.box is not None]
+    for p in parsed:
+        if p.i not in delay or p.box is not None:
+            continue
+        for q in boxes:
+            x0, y0, x1, y1 = q.box
+            if q.st <= p.st and x0 <= p.x <= x1 and y0 <= p.y <= y1:
+                need = (q.st + delay.get(q.i, 0) - p.st) * 10
+                if need > delay[p.i] * 10:
+                    delay[p.i] = _cap_delay(p, need, m)
+    for p in parsed:
+        if p.chain == "mid":
+            continue
+        out[p.i] = _apply(p, m, e_cs, delay_cs=delay.get(p.i, 0), chain=p.chain)
+    return [x.replace(_NOSLIDE, "") for x in out]
+
+
 # ---------------------------------------------------------------- scrim
 SCRIM_TOP = 210  # keeps the top watermark logo undimmed
 
 
-def scrim(s: float, e: float, W: int, H: int, opacity: float = 0.6) -> list[str]:
+def scrim(s: float, e: float, W: int, H: int, opacity: float = 0.6,
+          fade: tuple[int, int] | None = None) -> list[str]:
     """Dark veil under a scene from y=210 down (layer 0, emitted before every other event so captions, handle
-    and title stay above it)."""
+    and title stay above it). ``fade=(in_ms, out_ms)`` replaces the ``\\fad`` with an eased alpha ramp in and out."""
     try:
         op = min(1.0, max(0.0, float(opacity)))
     except (TypeError, ValueError):
         op = 0.6
     alpha = f"&H{int(round((1 - op) * 255)):02X}&"
-    body = (f"{{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H0B0705&\\1a{alpha}\\fad(200,150)\\p1}}"
+    if fade is None:
+        anim = f"\\1a{alpha}\\fad(200,150)"
+    else:
+        dur = max(1, int(round((float(e) - float(s)) * 1000)))
+        fi, fo = max(1, int(fade[0])), max(1, int(fade[1]))
+        fo = min(fo, dur)
+        anim = f"\\1a&HFF&\\t(0,{fi},0.5,\\1a{alpha})\\t({dur - fo},{dur},2,\\1a&HFF&)"
+    body = (f"{{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H0B0705&{anim}\\p1}}"
             f"m 0 {SCRIM_TOP} l {int(W)} {SCRIM_TOP} {int(W)} {int(H)} 0 {int(H)}{{\\p0}}")
     return _clean([ev(0, s, e, body)])
 
@@ -201,7 +464,7 @@ VBUILDERS = {"scam": vscam, "flow": vflow, "stat": _stat, "terminal": _terminal,
 
 
 # ---------------------------------------------------------------- worry meter
-def worry_meter(wm: dict, s: float, e: float, th: Theme, W: int = 1080) -> list[str]:
+def worry_meter(wm: dict, s: float, e: float, th: Theme, W: int = 1080, motion: bool = False) -> list[str]:
     try:
         level = max(1, min(5, int(wm.get("level"))))
     except (TypeError, ValueError):
@@ -211,13 +474,26 @@ def worry_meter(wm: dict, s: float, e: float, th: Theme, W: int = 1080) -> list[
     col = [th.green, th.green, AMBER, th.red, th.red][level - 1]
     out = [L(rr, cx - 450, 380, 900, 560, 36, th.panel, s, e, alpha="&H18&", layer=5),
            L(tx, cx, 450, "SHOULD YOU WORRY?", 64, WHITE, s, e, an=5, layer=7, font=th.font)]
+    b0 = s + (0.25 if motion else 0.0)  # motion: blocks start after the panel is on its way in
     for i in range(5):
         x = cx - 390 + i * 160
         on = i < level
-        extra = "\\fad(120,0)\\t(0,120,\\fscx115\\fscy115)\\t(120,240,\\fscx100\\fscy100)" if on else ""
-        out.append(L(rr, x, 540, 140, 150, 20, col if on else DIM, s + 0.15 * i, e, layer=6, center=True,
+        if motion:
+            xi = int(round(x))
+            extra = (f"\\clip({xi},690,{xi + 140},690)\\t(0,300,0.5,\\clip({xi},540,{xi + 140},690))"
+                     if on else "")
+        else:
+            extra = "\\fad(120,0)\\t(0,120,\\fscx115\\fscy115)\\t(120,240,\\fscx100\\fscy100)" if on else ""
+        if motion and not on:
+            extra = _NOSLIDE  # unlit blocks only fade in; no slide, no stagger
+        out.append(L(rr, x, 540, 140, 150, 20, col if on else DIM, b0 + 0.15 * i, e, layer=6, center=True,
                      extra=extra))
-    out.append(L(tx, cx, 760, f"{level}/5", 120, col, s + 0.8, e, an=5, layer=7, font=th.font))
+    if motion:  # N/5 counts up as each block starts; the last frame stays until the end
+        for k in range(level):
+            out.append(L(tx, cx, 760, f"{k + 1}/5", 120, col, b0 + 0.15 * k, e if k == level - 1 else b0 + 0.15 * (k + 1),
+                         an=5, layer=7, font=th.font, extra=_NOSLIDE))
+    else:
+        out.append(L(tx, cx, 760, f"{level}/5", 120, col, s + 0.8, e, an=5, layer=7, font=th.font))
     label = str(wm.get("label") or "").strip()
     if label:
         ll, lsz = fit_text(label, 840, 46, min_size=34, max_lines=2, factor=0.60)
@@ -239,6 +515,8 @@ def events(scenes, worry, cfg, W: int, H: int) -> tuple[list[str], list[str]]:
     ``under`` must be emitted before all other events; ``over`` goes after them."""
     th = RS.theme(cfg)
     op = cfg.get("shorts_v2.scrim_opacity", 0.6)
+    m = motion_cfg(cfg)
+    fade = (m.in_ms, m.out_ms) if m else None
     under: list[str] = []
     out: list[str] = []
     for sc in scenes or []:
@@ -248,15 +526,43 @@ def events(scenes, worry, cfg, W: int, H: int) -> tuple[list[str], list[str]]:
         s, e = float(sc["s"]), float(sc["e"])
         body = fn(sc, s, e, th)
         if body:
-            under += scrim(s, e, W, H, op)
-            out += body
+            under += scrim(s, e, W, H, op, fade=fade)
+            out += animate(body, s, e, m) if m else body
     if worry:
         s, e = float(worry["s"]), float(worry["e"])
-        body = worry_meter(worry, s, e, th, W)
+        body = worry_meter(worry, s, e, th, W, motion=bool(m))
         if body:
-            under += scrim(s, e, W, H, op)
-            out += body
+            under += scrim(s, e, W, H, op, fade=fade)
+            out += animate(body, s, e, m) if m else body
     return under, out
+
+
+def blur_windows(scenes, worry) -> list[tuple[float, float]]:
+    """Sorted, merged (s, e) windows of every scene and the meter that ``events`` would build."""
+    th = RS.theme(None)
+    wins: list[tuple[float, float]] = []
+    try:
+        for sc in scenes or []:
+            fn = VBUILDERS.get(sc.get("type"))
+            if not fn:
+                continue
+            s, e = float(sc["s"]), float(sc["e"])
+            if e > s and fn(sc, s, e, th):
+                wins.append((s, e))
+        if worry:
+            s, e = float(worry["s"]), float(worry["e"])
+            if e > s and worry_meter(worry, s, e, th):
+                wins.append((s, e))
+    except Exception:  # noqa: BLE001
+        pass
+    wins.sort()
+    merged: list[tuple[float, float]] = []
+    for s, e in wins:
+        if merged and s <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], e))
+        else:
+            merged.append((s, e))
+    return merged
 
 
 # ---------------------------------------------------------------- schedule

@@ -244,6 +244,14 @@ SHORTS_V2_KEYS = [
     "shorts_v2.punch_scale",
     "shorts_v2.cut_max_s",
     "shorts_v2.scene_sfx",
+    "shorts_v2.motion",
+    "shorts_v2.ease_in_ms",
+    "shorts_v2.ease_out_ms",
+    "shorts_v2.stagger_ms",
+    "shorts_v2.slide_px",
+    "shorts_v2.blur_behind",
+    "shorts_v2.blur_sigma",
+    "shorts_v2.blur_ramp_s",
 ]
 
 

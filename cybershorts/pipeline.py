@@ -816,6 +816,10 @@ def render_draft(cfg: Config, draft_id: int, fail_on_error: bool = True) -> Path
                     cuts = sched.get("cuts") or []
                     if cfg.get("shorts_v2.punch_in", True) and cuts:
                         render_kw = {"cuts": cuts, "punch_scale": float(cfg.get("shorts_v2.punch_scale", 1.08))}
+                    if clips and shorts_scenes.motion_cfg(cfg) is not None and cfg.get("shorts_v2.blur_behind", True):
+                        wins = shorts_scenes.blur_windows(scenes, worry)
+                        if wins:
+                            render_kw = dict(render_kw, blur_windows=wins)
             except Exception as e:  # noqa: BLE001 - fall back to today's plain render
                 log.warning("Draft %s: shorts v2 scheduling failed (%s); rendering plain",
                             draft_id, type(e).__name__)
@@ -848,7 +852,14 @@ def render_draft(cfg: Config, draft_id: int, fail_on_error: bool = True) -> Path
         sfx_made = audio is not None
         try:
             try:
-                render.render(cfg, audio or wav, ass, clips or None, out, beats=beats, **render_kw)
+                try:
+                    render.render(cfg, audio or wav, ass, clips or None, out, beats=beats, **render_kw)
+                except RuntimeError as e:
+                    if "blur_windows" not in render_kw:
+                        raise
+                    log.warning("Render with background blur failed (%s); retrying without blur", e)
+                    render_kw = {k: v for k, v in render_kw.items() if k != "blur_windows"}
+                    render.render(cfg, audio or wav, ass, clips or None, out, beats=beats, **render_kw)
             except RuntimeError as e:
                 if not clips:
                     raise

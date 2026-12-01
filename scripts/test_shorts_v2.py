@@ -18,6 +18,10 @@ TOTAL = 30.0
 CUT_EVERY = 2.5
 PUNCH = 1.08
 FRAME_TIMES = [1.0, 3.6, 5.2, 10.5, 15.5, 22.5, 28.0]
+# Motion review frames: (anchor, offset in s) -> seconds from the scene start (s) or end (e).
+MOTION_POINTS = [("s", 0.10), ("s", 0.25), ("s", 0.50), ("e", -0.20), ("e", -0.05)]
+# Preview: the scam clip and the meter clip, back to back, at 720x1280.
+PREVIEW_CLIPS = [(2.5, 8.5), (19.5, 26.5)]
 
 # Five paragraphs: hook, what happened, why it matters, action, CTA. Beats are the paragraph starts.
 PARAGRAPHS = [
@@ -77,19 +81,49 @@ def extract_frames(mp4: Path, out: Path) -> list[Path]:
     return paths
 
 
+def extract_motion_frames(mp4: Path, out: Path, name: str, s: float, e: float) -> list[Path]:
+    paths = []
+    for anchor, off in MOTION_POINTS:
+        t = (s if anchor == "s" else e) + off
+        dst = out / f"m_{name}_{anchor}{off:+.2f}.png"
+        ff("-ss", f"{t:.2f}", "-i", str(mp4), "-frames:v", "1", str(dst))
+        paths.append(dst)
+    return paths
+
+
+def write_preview(mp4: Path, out: Path) -> Path:
+    """Scam clip + meter clip, concatenated at 720x1280, as in PLAN-shorts-v2-motion.md Goal 4."""
+    (a0, a1), (b0, b1) = PREVIEW_CLIPS
+    fc = (f"[0:v]trim={a0}:{a1},setpts=PTS-STARTPTS[a];[0:v]trim={b0}:{b1},setpts=PTS-STARTPTS[b];"
+          "[a][b]concat=n=2:v=1,scale=720:1280[v]")
+    dst = out / "preview.mp4"
+    ff("-i", str(mp4), "-filter_complex", fc, "-map", "[v]", "-an", "-c:v", "libx264", "-preset", "veryfast",
+       "-crf", "26", "-movflags", "+faststart", str(dst))
+    return dst
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", default="/tmp/sv2", help="output directory (default /tmp/sv2)")
+    parser.add_argument("--preview", action="store_true", help="also write preview.mp4 (scam + meter, 720x1280)")
+    parser.add_argument("--no-motion", action="store_true", help="shorts_v2.motion false (static graphics, no blur)")
+    parser.add_argument("--no-blur", action="store_true", help="shorts_v2.blur_behind false")
     args = parser.parse_args()
 
     # Imported here so the script can be compiled before the other agents finish their APIs.
-    from cybershorts import captions, config, render
+    from cybershorts import captions, config, render, shorts_scenes
 
     out = Path(args.out).expanduser().resolve()
     out.mkdir(parents=True, exist_ok=True)
     started = time.perf_counter()
 
     cfg = config.load()
+    if args.no_motion:
+        cfg.raw.setdefault("shorts_v2", {})["motion"] = False
+    if args.no_blur:
+        cfg.raw.setdefault("shorts_v2", {})["blur_behind"] = False
+    # Blur follows the motion/blur switches: no windows when either is off.
+    blur = None if (args.no_motion or args.no_blur) else shorts_scenes.blur_windows(SCENES, WORRY)
     clip, wav = make_inputs(out)
     words = make_words(captions)
     chunks = captions.chunk_words(words, 3)
@@ -110,14 +144,25 @@ def main() -> int:
     ass_path.write_text(ass_text, encoding="utf-8")
 
     mp4 = out / "sv2.mp4"
-    render.render(cfg, wav, ass_path, [clip], mp4, beats=BEATS, cuts=cuts, punch_scale=PUNCH)
+    render_started = time.perf_counter()
+    render.render(cfg, wav, ass_path, [clip], mp4, beats=BEATS, cuts=cuts, punch_scale=PUNCH,
+                  blur_windows=blur)
+    render_time = time.perf_counter() - render_started
 
     duration = render.probe_duration(mp4)
     frames = extract_frames(mp4, out)
+    scam = next(sc for sc in SCENES if sc["type"] == "scam")
+    motion_frames = extract_motion_frames(mp4, out, "scam", float(scam["s"]), float(scam["e"]))
+    motion_frames += extract_motion_frames(mp4, out, "meter", float(WORRY["s"]), float(WORRY["e"]))
+    preview = write_preview(mp4, out) if args.preview else None
     wall = time.perf_counter() - started
     print(f"video: {mp4}")
     print(f"duration: {duration:.2f} s")
     print(f"frames: {', '.join(str(p) for p in frames)}")
+    print(f"motion frames: {', '.join(str(p) for p in motion_frames)}")
+    if preview:
+        print(f"preview: {preview}")
+    print(f"render time: {render_time:.1f} s")
     print(f"wall time: {wall:.1f} s")
     return 0
 

@@ -641,3 +641,19 @@ shorts_v2:
   cut_max_s: 3.0
   # Play the card sound effect when a scene starts.
   scene_sfx: true
+  # Graphics glide in and out with easing (false = static v2).
+  motion: true
+  # Length of the glide-in, in milliseconds.
+  ease_in_ms: 350
+  # Length of the glide-out, in milliseconds.
+  ease_out_ms: 300
+  # Delay between graphics that enter together, in milliseconds.
+  stagger_ms: 70
+  # Distance a graphic slides from, in pixels.
+  slide_px: 60
+  # Soften the footage behind scenes (false = footage stays sharp).
+  blur_behind: true
+  # Strength of the blur behind scenes (Gaussian sigma).
+  blur_sigma: 14
+  # Seconds the blur takes to build up and fade away.
+  blur_ramp_s: 0.35
