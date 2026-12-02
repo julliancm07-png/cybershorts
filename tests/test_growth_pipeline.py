@@ -332,17 +332,15 @@ class EndToEnd(Base):
         with mock.patch("cybershorts.youtube.upload", yt):
             out = self.pipeline.publish(self.cfg, did, {"yt"})
         self.assertEqual(yt.call_args[0][2], "Update your phone now | Daily Cyber Brief #1 #Shorts")
-        self.assertNotIn("Episode number changed", out)
-        # an earlier live draft appears afterwards: a fresh calculation would now say #2
-        early = self.db.create_draft(self.conn, "http://e", "rendered", "{}", series="Daily Cyber Brief")
-        self.conn.execute("UPDATE drafts SET id=0 WHERE id=?", (early,))
-        self.conn.commit()
-        self.assertEqual(self.growth.peek_episode(self.conn, did, "Daily Cyber Brief"), 2)
+        self.assertNotIn("Episode number", out)
+        # another draft of the series went out as #1 meanwhile: the video's #1 no longer fits
+        other = self.db.create_draft(self.conn, "http://e", "published", "{}", series="Daily Cyber Brief")
+        self.conn.execute("UPDATE drafts SET episode=1 WHERE id=?", (other,))
         self.conn.execute("UPDATE drafts SET youtube_id=NULL, status='rendered' WHERE id=?", (did,))
         self.conn.commit()
         with mock.patch("cybershorts.youtube.upload", yt):
             out = self.pipeline.publish(self.cfg, did, {"yt"})
-        self.assertIn("Episode number changed", out)
+        self.assertIn("Episode number: the video says #1, the series is at #2", out)
 
     def test_features_off_keeps_old_metadata(self):
         c = self.cfg.raw

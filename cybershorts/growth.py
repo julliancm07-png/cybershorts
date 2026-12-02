@@ -150,17 +150,29 @@ def peek_episode(conn, draft_id: int, series: str | None, cfg: Config | None = N
     return db.next_episode(conn, draft_id, series, **(numbering_opts(cfg) if cfg is not None else {}))
 
 
-def apply_episode(cfg: Config, conn, draft_id: int, data: dict) -> dict:
+def publish_episode(conn, draft_id: int, series: str | None, cfg: Config) -> int:
+    """The number the draft must carry when published now (see db.publish_episode)."""
+    return db.publish_episode(conn, draft_id, series,
+                              exclude_breaking=numbering_opts(cfg)["exclude_breaking"])
+
+
+def apply_episode(cfg: Config, conn, draft_id: int, data: dict, episode: int | None = None) -> dict:
     """Number the draft within its series (when allowed) and recompose its title, description and
     TikTok caption from the stored base fields. Returns a new dict; `data` is returned unchanged
-    for drafts that carry no `youtube_title_base`."""
+    for drafts that carry no `youtube_title_base`. `episode` forces that number (renumbering at
+    publish) instead of assigning the next free one."""
     if "youtube_title_base" not in data:
         return data
     out = dict(data)
     series = str(out.get("series") or "").strip()
     n = None
     if numbered_allowed(cfg, out):
-        n = db.assign_episode(conn, draft_id, series, **numbering_opts(cfg))
+        if episode is not None:
+            n = int(episode)
+            conn.execute("UPDATE drafts SET episode=?, updated_at=? WHERE id=?", (n, db._now(), draft_id))
+            conn.commit()
+        else:
+            n = db.assign_episode(conn, draft_id, series, **numbering_opts(cfg))
     if n is None:  # not numbered (or switched off since an earlier render): free the number
         conn.execute("UPDATE drafts SET episode=NULL WHERE id=? AND episode IS NOT NULL", (draft_id,))
         conn.commit()

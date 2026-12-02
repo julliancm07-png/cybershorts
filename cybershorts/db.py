@@ -341,6 +341,22 @@ def next_episode(conn: sqlite3.Connection, draft_id: int, series: str | None, *,
     return n
 
 
+def publish_episode(conn: sqlite3.Connection, draft_id: int, series: str | None, *,
+                    exclude_breaking: bool = False) -> int:
+    """The number `draft_id` must carry when it goes out now: one past what is actually out in
+    `series` (published, partial or publishing; never rejected, failed or still pending drafts),
+    so a rejected or skipped draft never leaves a gap in the public numbering.
+
+    n = max(highest published episode, count of published drafts) + 1."""
+    sql = (f" series IS ? AND {news_kind_sql()} AND status IN ('published','partial','publishing')")
+    args: list = [series]
+    if exclude_breaking:
+        sql += " AND COALESCE(kind,'regular') != 'breaking'"
+    row = conn.execute(f"SELECT MAX(episode), COUNT(*) FROM drafts WHERE {sql} AND id != ?",
+                       (*args, draft_id)).fetchone()
+    return max(int(row[0] or 0), int(row[1] or 0)) + 1
+
+
 def assign_episode(conn: sqlite3.Connection, draft_id: int, series: str | None, *,
                    exclude_breaking: bool = False, stale_hours=None) -> int:
     """Atomically number a draft within its series and store it in drafts.episode (see next_episode

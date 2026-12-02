@@ -63,6 +63,15 @@ def main() -> int:
         except Exception as e:  # noqa: BLE001
             log.warning("answer_callback failed: %s", e)
 
+    def offer_publish(draft_id, requested):
+        """Bring the Publish buttons back after a publish that could not start."""
+        try:
+            tg.send_message("Draft %s: publish?" % draft_id,
+                            keyboard(draft_id, yt_enabled="yt" in requested, tt_enabled="tt" in requested,
+                                     manual_fallback=False))
+        except Exception:  # noqa: BLE001
+            log.exception("Failed to send publish keyboard")
+
     def offer_retry(draft_id, requested):
         """After failed/partial publish, offer a keyboard for targets not yet done."""
         conn = db.connect(cfg)
@@ -148,6 +157,21 @@ def main() -> int:
             answer(cb_id, "Publishing...")
             close_buttons(msg, "Publishing draft %s..." % draft_id)
             try:
+                note = pipeline.renumber_for_publish(cfg, draft_id)
+            except pipeline.Busy:
+                reply("Draft %s needs a new episode number, but another draft is rendering. "
+                      "Tap Publish again in a few minutes." % draft_id)
+                offer_publish(draft_id, targets)
+                return
+            except Exception as e:  # noqa: BLE001
+                log.exception("renumber failed")
+                reply(esc("Draft %s was not published: couldn't fix its episode number (%s). "
+                          "Tap Publish to try again." % (draft_id, e)))
+                offer_publish(draft_id, targets)
+                return
+            if note:
+                reply(esc(note))
+            try:
                 summary = pipeline.publish(cfg, draft_id, targets)
             except Exception as e:  # noqa: BLE001
                 log.exception("publish failed")
@@ -174,6 +198,9 @@ def main() -> int:
                 return
             answer(cb_id, "Rejected")
             close_buttons(msg, "Rejected (draft %s)" % draft_id)
+            note = pipeline.reject_note(cfg, draft_id)
+            if note:
+                reply(esc(note))
         else:  # man
             answer(cb_id, "Marked as posted")
             pipeline.mark_manual(cfg, draft_id)

@@ -179,12 +179,15 @@ class Numbering(PipeBase):
         b = self.draft()
         self.assertEqual(self.apply(b)["episode"], 1)
 
-    def test_episode_warning_does_not_flag_failed_with_video(self):
+    def test_episode_warning_counts_only_published(self):
         a = self.draft()
         b = self.draft()
         self.apply(a)
-        data = self.apply(b)
+        data = self.apply(b)  # #2
         self.conn.execute("UPDATE drafts SET status='failed', video_path='/v/a.mp4' WHERE id=?", (a,))
+        self.conn.commit()
+        self.assertIn("series is at #1", self.pipeline._episode_warning(self.cfg, b, data))
+        self.conn.execute("UPDATE drafts SET status='published' WHERE id=?", (a,))
         self.conn.commit()
         self.assertEqual(self.pipeline._episode_warning(self.cfg, b, data), "")
 

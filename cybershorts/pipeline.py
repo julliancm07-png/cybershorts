@@ -740,7 +740,10 @@ def _unnumbered(data: dict) -> dict:
     return out
 
 
-def render_draft(cfg: Config, draft_id: int, fail_on_error: bool = True) -> Path:
+def render_draft(cfg: Config, draft_id: int, fail_on_error: bool = True, *,
+                 episode: int | None = None, notify: bool = True) -> Path:
+    """Render the draft and send it for review. `episode` forces its series number (renumbering at
+    publish); notify=False re-renders quietly: no Telegram preview, the review message is kept."""
     conn = db.connect(cfg)
     try:
         row = db.get_draft(conn, draft_id)
@@ -755,11 +758,13 @@ def render_draft(cfg: Config, draft_id: int, fail_on_error: bool = True) -> Path
         conn = db.connect(cfg)
         try:
             try:
-                new_data = growth.apply_episode(cfg, conn, draft_id, data)
+                new_data = growth.apply_episode(cfg, conn, draft_id, data, episode=episode)
                 if new_data != data:
                     db.update_draft(conn, draft_id, data_json=json.dumps(new_data))
                     data = new_data
             except Exception as e:  # noqa: BLE001 - never fail a render over numbering
+                if episode is not None:
+                    raise  # a renumber that cannot number must not render unnumbered
                 log.warning("Draft %s: episode numbering failed (%s); rendering unnumbered",
                             draft_id, type(e).__name__)
                 try:
@@ -879,6 +884,13 @@ def render_draft(cfg: Config, draft_id: int, fail_on_error: bool = True) -> Path
 
         from . import music
         with_music, track = music.add_music(cfg, draft_id, out)
+        if not notify:
+            conn = db.connect(cfg)
+            try:
+                db.update_draft(conn, draft_id, status="rendered", video_path=str(out), error=None)
+            finally:
+                conn.close()
+            return out
         preview = with_music or out  # Telegram shows what YouTube will get
 
         cap_data = _kept_v2_data(data, v2_kw)  # header shows what was actually rendered
@@ -1044,24 +1056,86 @@ def publish(cfg: Config, draft_id: int, targets: set[str]) -> str:
     return f"Draft {draft_id}: {status}\n" + "\n".join(lines)
 
 
-def _episode_warning(cfg: Config, draft_id: int, data: dict) -> str:
-    """Warning line if a fresh episode calculation no longer matches the number baked into the video."""
+def _publish_number(cfg: Config, row, data: dict) -> int | None:
+    """The episode this draft must be renumbered to before it goes out, or None when its number
+    stands (not numbered, not a news Short, already uploaded somewhere, or already right)."""
+    if (row["kind"] if "kind" in row.keys() else None) in db.NON_NEWS_KINDS:
+        return None
+    have = data.get("episode")
+    if have is None or not growth.numbered_allowed(cfg, data):
+        return None
+    if row["youtube_id"] or row["tiktok_publish_id"]:
+        return None  # already public somewhere: its number is fixed
+    conn = db.connect(cfg)
     try:
+        n = growth.publish_episode(conn, int(row["id"]), str(data.get("series")), cfg)
+    finally:
+        conn.close()
+    return n if n != int(have) else None
+
+
+def renumber_for_publish(cfg: Config, draft_id: int, lock_timeout: float = 5) -> str:
+    """Before publishing, fix the draft's series number if a rejected, failed or skipped draft left a
+    gap (or another draft went out first): re-render it quietly with the right number. Returns a
+    note for the chat, or "" when nothing changed. Raises Busy when another draft job holds the
+    lock; on a failed re-render the old number and data are restored and the error is raised."""
+    conn = db.connect(cfg)
+    try:
+        row = db.get_draft(conn, draft_id)
+    finally:
+        conn.close()
+    if row is None or row["status"] in ("published", "publishing"):
+        return ""
+    if _publish_number(cfg, row, _draft_data(row)) is None:
+        return ""
+    with draft_lock(cfg, blocking=True, timeout=lock_timeout):
+        conn = db.connect(cfg)
+        try:
+            row = db.get_draft(conn, draft_id)
+        finally:
+            conn.close()
+        data = _draft_data(row)
+        n = _publish_number(cfg, row, data)
+        if n is None:
+            return ""
         have = data.get("episode")
-        if have is None or not growth.numbered_allowed(cfg, data):
+        old_json, old_episode, old_video = row["data_json"], row["episode"], row["video_path"]
+        log.info("Draft %s: renumbering #%s -> #%s before publishing", draft_id, have, n)
+        try:
+            render_draft(cfg, draft_id, fail_on_error=False, episode=n, notify=False)
+        except Exception:
+            conn = db.connect(cfg)
+            try:
+                db.update_draft(conn, draft_id, data_json=old_json, episode=old_episode,
+                                video_path=old_video, status="rendered")
+            finally:
+                conn.close()
+            raise
+    return f"🔢 Draft {draft_id} renumbered #{have} → #{n} (a skipped draft left a gap); re-rendered before upload."
+
+
+def _episode_warning(cfg: Config, draft_id: int, data: dict) -> str:
+    """Safety net: warning line if the uploaded video's number is not the one it should carry."""
+    try:
+        conn = db.connect(cfg)
+        try:
+            row = db.get_draft(conn, draft_id)
+        finally:
+            conn.close()
+        have = data.get("episode")
+        if row is None or have is None or not growth.numbered_allowed(cfg, data):
             return ""
         conn = db.connect(cfg)
         try:
-            now = growth.peek_episode(conn, draft_id, str(data.get("series")), cfg)
+            now = growth.publish_episode(conn, draft_id, str(data.get("series")), cfg)
         finally:
             conn.close()
         if now != have:
-            log.warning("Draft %s: episode would now be #%s but the video says #%s", draft_id, now, have)
-            return f"⚠️ Episode number changed since render: the video says #{have}, now it would be #{now}."
+            log.warning("Draft %s: episode should be #%s but the video says #%s", draft_id, now, have)
+            return f"⚠️ Episode number: the video says #{have}, the series is at #{now}."
     except Exception as e:  # noqa: BLE001 - never affects publishing
         log.warning("Episode check skipped: %s", type(e).__name__)
     return ""
-
 
 def _first_comment(cfg: Config, draft_id: int, vid: str, data: dict) -> str:
     """Post the first comment. Never raises and never affects the publish result."""
@@ -1118,6 +1192,36 @@ def reject(cfg: Config, draft_id: int) -> None:
         db.update_draft(conn, draft_id, status="rejected")
     finally:
         conn.close()
+
+
+def reject_note(cfg: Config, draft_id: int) -> str:
+    """After a rejection: a line naming pending drafts of the same series whose videos show a later
+    number. They are renumbered automatically when published, so the series keeps no gap."""
+    try:
+        conn = db.connect(cfg)
+        try:
+            row = db.get_draft(conn, draft_id)
+            if row is None:
+                return ""
+            data = _draft_data(row)
+            have = data.get("episode")
+            if have is None or not str(data.get("series") or "").strip():
+                return ""
+            rows = conn.execute(
+                f"SELECT id, episode FROM drafts WHERE series IS ? AND {db.news_kind_sql()} AND id != ?"
+                " AND status = 'rendered' AND episode IS NOT NULL AND episode > ?"
+                " AND youtube_id IS NULL AND tiktok_publish_id IS NULL ORDER BY episode",
+                (str(data.get("series")), draft_id, int(have))).fetchall()
+        finally:
+            conn.close()
+        if not rows:
+            return ""
+        names = ", ".join(f"draft {r['id']} (#{r['episode']})" for r in rows[:5])
+        return (f"#{have} is free again. Waiting: {names}; each gets the next free number "
+                "automatically when you publish it.")
+    except Exception as e:  # noqa: BLE001 - only a hint
+        log.warning("Reject note skipped: %s", type(e).__name__)
+        return ""
 
 
 def mark_manual(cfg: Config, draft_id: int) -> None:
